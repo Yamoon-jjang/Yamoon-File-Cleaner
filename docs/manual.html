@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>야문 파일 정리기 1.0 사용 설명서</title>
+<style>
+:root{--ink:#1f2937;--sub:#5b6575;--line:#d5dcea;--ac:#2b5cc4;--bg:#eef1f8;--paper:#fff;--soft:#f3f6fc;--warn:#9a4d0b;--warnbg:#fdf1e2}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "맑은 고딕","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);max-width:1240px;margin:0 auto;gap:28px;padding:28px 20px 80px}
+nav{position:sticky;top:20px;align-self:start;max-height:calc(100vh - 40px);overflow:auto;font-size:14.5px;line-height:1.5}nav b{display:block;margin-bottom:8px}nav a{display:block;padding:5px 10px;color:var(--ink);text-decoration:none;border-radius:6px}nav a:hover,nav a:focus{background:#dfe7f8;color:var(--ac)}
+main{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:36px 44px}
+h1{font-size:30px;line-height:1.3;margin:0 0 6px}h2{font-size:22px;margin:52px 0 12px;padding-top:18px;border-top:1px solid var(--line);scroll-margin-top:12px}h3{font-size:17px;margin:26px 0 6px}p{margin:8px 0}.lead{color:var(--sub);margin-bottom:22px}
+ul,ol{padding-left:22px;margin:8px 0}li{margin:4px 0}img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin:14px 0 4px}.cap{font-size:14px;color:var(--sub);margin:0 0 16px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:15px}th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}th{background:var(--soft);font-weight:700}td:first-child{font-weight:700;white-space:nowrap}
+kbd{font:inherit;font-size:14px;background:var(--soft);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 7px;white-space:nowrap}code{font-family:Consolas,"D2Coding",monospace;background:var(--soft);padding:1px 5px;border-radius:4px;font-size:14.5px}
+.note,.warn{border-radius:8px;padding:12px 16px;margin:14px 0}.note{background:var(--soft)}.warn{background:var(--warnbg);color:var(--warn)}.warn b{color:inherit}.b{font-weight:700;color:var(--ac)}
+@media(max-width:860px){.wrap{grid-template-columns:1fr;padding:12px}nav{position:static;max-height:none}main{padding:22px 18px}td:first-child{white-space:normal}}
+@media print{body{background:#fff}.wrap{display:block;padding:0}nav{display:none}main{border:0;padding:0}h2{break-after:avoid}img,table{break-inside:avoid}}
+</style></head><body><div class="wrap">
+<nav><b>차례</b>
+<a href="#start">1. 처음 쓰기</a><a href="#screen">2. 화면 보는 법</a><a href="#folder">3. 폴더와 파일 넣기</a><a href="#judge">4. 판정과 자동 선택</a><a href="#pick">5. 옮길 파일 고르기</a><a href="#compare">6. 나란히 비교</a><a href="#novel">7. 소설·문서</a><a href="#photo">8. 사진</a><a href="#archive">9. 압축·영상·그 외</a><a href="#stop">10. 멈추기와 지난 결과</a><a href="#move">11. 보관 폴더와 되돌리기</a><a href="#option">12. 옵션</a><a href="#reset">13. 초기화와 비우기</a><a href="#name">14. 특이한 이름과 맥 파일</a><a href="#safe">15. 안전 장치</a><a href="#key">16. 단축키</a><a href="#faq">17. 자주 묻는 것</a><a href="#files">18. 앱이 만드는 파일</a><a href="#license">19. 라이선스와 출처</a></nav>
+<main>
+<h1>야문 파일 정리기 1.0</h1><p class="lead">파일 이름이 아니라 <b>내용</b>을 읽어 중복을 찾고, 지우지 않고 보관 폴더로 옮겨 주는 프로그램입니다. Windows 10·11 (64비트)</p>
+
+<h2 id="start">1. 처음 쓰기</h2>
+<p>설치가 없습니다. 압축을 풀고 <b>YamoonFileCleaner.exe</b>를 실행하세요. 설정이 실행 파일 옆에 저장되므로, 바탕 화면에 exe만 꺼내지 말고 폴더째 두는 것이 좋습니다. 창은 하나만 뜨며, 다시 실행하면 떠 있던 창이 앞으로 나옵니다.</p>
+<ol><li>창에 <b>폴더를 끌어다 놓거나</b> [폴더 고르기]를 누릅니다. 여러 폴더를 한 번에 놓아도 됩니다.</li><li><b>[검사 시작]</b>을 누릅니다. 찾기만 할 뿐 파일은 옮기지 않습니다.</li><li>네모에 표시된 파일이 옮길 파일입니다. 눌러 보면 오른쪽에서 남길 파일과 비교할 수 있습니다.</li><li><b>[보관 폴더로 옮기기]</b>를 누릅니다.</li><li>며칠 써 보고 문제가 없으면 보관 폴더를 비웁니다. 그 전에는 언제든 <b>[되돌리기]</b>로 원래 자리에 돌릴 수 있습니다.</li></ol>
+<div class="note">처음에는 작은 폴더 하나로 해 보세요. 자동으로 고른 것만 옮겨도 되고, 주황색 글씨가 붙은 것은 직접 확인한 뒤에 고르면 됩니다.</div>
+
+<h2 id="screen">2. 화면 보는 법</h2>
+{{m_list}}<p class="cap">소설·사진·내려받기 폴더를 함께 검사한 결과</p>
+<table><tr><th>자리</th><th>하는 일</th></tr>
+<tr><td>맨 윗줄</td><td>검사 시작(다시 검사), 처음으로, 되돌리기, 옵션, [⋯] 메뉴</td></tr>
+<tr><td>둘째 줄</td><td>넣은 폴더와 찾을 파일 종류(사진·문서·압축·영상 소리·그 외)</td></tr>
+<tr><td>왼쪽 목록</td><td>같은 파일끼리 한 묶음으로 보여 줍니다. 묶음의 맨 윗줄 <b>[남김]</b>이 남길 파일입니다.</td></tr>
+<tr><td>오른쪽 칸</td><td>누른 파일과 남길 파일을 나란히 보여 줍니다. 경계선을 끌면 폭이 바뀝니다.</td></tr>
+<tr><td>아랫줄</td><td>알림, 절약되는 크기, 고르기, 옮기기</td></tr></table>
+<h3>목록 정렬과 찾기</h3>
+<ul><li><b>제목 줄</b>(파일 이름·판정·크기·수정한 때·폴더)을 누르면 그 차례로 놓이고, 한 번 더 누르면 거꾸로 놓입니다. 묶음은 흩어지지 않고 묶음째 움직입니다.</li><li>목록 위 돋보기 칸에 이름이나 폴더의 일부를 적으면 그것이 든 묶음만 보입니다.</li><li>오른쪽 위 고르기 칸에서 자동으로 고른 것만, 직접 확인할 것만 볼 수도 있습니다.</li><li>[전체] 옆의 사진·문서 등을 누르면 그 종류만 보입니다.</li></ul>
+
+<h2 id="folder">3. 폴더와 파일 넣기</h2>
+<table><tr><th>끌어다 놓는 것</th><th>되는 일</th></tr>
+<tr><td>폴더 하나 이상</td><td>모두 넣고 함께 비교합니다. 서로 다른 폴더에 흩어진 중복도 찾습니다.</td></tr>
+<tr><td>파일 두 개</td><td>둘을 나란히 비교합니다. 얼마나 같고 어디가 다른지 보여 줍니다.</td></tr>
+<tr><td>파일 세 개 이상</td><td>그 파일들 안에서만 중복을 찾고, 옮길 파일까지 골라 둡니다.</td></tr>
+<tr><td>파일 한 개</td><td>그 파일이 들어 있는 폴더를 넣습니다.</td></tr></table>
+<h3>폴더마다 다르게 다루기</h3><p>폴더 이름 옆의 화살표를 누르면 고를 수 있습니다.</p>
+<ul><li><b>검사</b>: 비교하고 정리합니다.</li><li><b>보호</b>: 비교만 합니다. 이 폴더의 파일은 어떤 경우에도 옮기지 않습니다.</li><li><b>제외</b>: 건너뜁니다.</li></ul>
+<div class="note"><b>추천:</b> 정리해 둔 폴더는 '보호', 내려받기 폴더는 '검사'로 두면 내려받기 쪽 중복만 정리됩니다.</div>
+<p>결과가 있을 때 폴더 이름을 누르면 그 폴더의 결과만 보이고, 다시 누르면 모두 보입니다.</p>
+
+<h2 id="judge">4. 판정과 자동 선택</h2>
+<table><tr><th>판정</th><th>뜻</th><th>자동으로 고르나</th></tr>
+<tr><td>똑같음</td><td>파일 전체가 완전히 같음</td><td>예</td></tr>
+<tr><td>내용 같음</td><td>글의 줄바꿈·저장 방식만 다름, 그림은 같고 저장 방식만 다름, 압축 속 파일이 모두 같음</td><td>대부분 예</td></tr>
+<tr><td>포함됨</td><td>더 긴 글이나 더 큰 압축에 그대로 다 들어 있음</td><td>예</td></tr>
+<tr><td>비슷함</td><td>일부가 다름</td><td>아니요</td></tr>
+<tr><td>이름만</td><td>제목과 회차는 겹치지만 본문이 다름(다른 번역본 등)</td><td>아니요</td></tr>
+<tr><td>풀려 있음</td><td>압축을 푼 파일이 모두 남아 있는 압축</td><td>아니요</td></tr></table>
+<p><b>조금이라도 다를 수 있으면 자동으로 고르지 않습니다.</b> 그런 파일은 설명이 주황색입니다. 똑같아도 자동으로 고르지 않는 것이 있습니다. dll·py·js 같은 프로그램 부품과 프로그램 폴더 속의 작은 파일은 같은 것이 여러 곳에 있어야 하는 경우가 많기 때문입니다.</p>
+<h3>어느 파일을 남기나</h3>
+<ol><li>'보호' 폴더의 파일</li><li>윈도우에서 제대로 열 수 있는 이름, 진짜 확장자를 가진 파일 (확장자가 없거나 .bak·.tmp인 것은 뒤로)</li><li>이름 끝에 (1)·복사본·copy가 붙지 않은 파일</li><li>내려받기 폴더보다 정리해 둔 폴더의 파일</li><li>글은 나중에 고친 파일, 그 밖에는 폴더가 얕고 오래된 파일</li></ol>
+<p>[옵션]의 '남길 파일'에서 최근 파일, 오래된 파일 등으로 바꿀 수 있습니다.</p>
+
+<h2 id="pick">5. 옮길 파일 고르기</h2>
+<ul><li>네모를 누르거나 <kbd>Space</kbd>로 고르고 풉니다.</li><li>[남김] 파일의 네모를 누르면 내용이 같은 짝과 <b>서로 바뀝니다</b>.</li><li>한 묶음에서 적어도 한 파일은 반드시 남습니다.</li></ul>
+<h3>[고르기] 단추 — 한꺼번에</h3>
+<table><tr><th>메뉴</th><th>하는 일</th></tr>
+<tr><td>자동 추천대로 고르기</td><td>처음 상태로 되돌립니다.</td></tr><tr><td>모두 풀기</td><td>아무것도 고르지 않은 상태로 만듭니다.</td></tr>
+<tr><td>더 고르기: 풀어 둔 압축</td><td>이미 풀어 놓은 압축 파일을 고릅니다.</td></tr>
+<tr><td>더 고르기: 99% 이상 같은 문서</td><td>글자 몇 개나 문장부호만 다른 txt를 고릅니다.</td></tr>
+<tr><td>더 고르기: 회차가 들어가는 것</td><td>이름의 회차가 더 긴 파일에 들어가는 것(1-23과 1-44)을 고릅니다. 본문은 다를 수 있습니다.</td></tr>
+<tr><td>지금 보이는 묶음만</td><td>찾기나 종류로 추린 묶음에만 적용합니다.</td></tr></table>
+<h3>오른쪽 단추 메뉴</h3>
+<ul><li><b>파일 열기</b>, <b>탐색기에서 보기</b></li><li><b>파일 복사</b>(탐색기에 붙여넣기), <b>이름 복사</b>, <b>경로 복사</b></li><li><b>이름 바꾸기</b>(<kbd>F2</kbd>): 실제 파일의 이름이 바뀌고 목록도 바로 맞춰집니다. 같은 이름이 있으면 덮어쓰지 않습니다. 폴더째 같은 묶음에서는 쓸 수 없습니다.</li><li><b>이 파일을 남기고 짝을 옮기기</b></li><li><b>중복 아님</b>: 다음 검사부터 그 둘을 묶지 않습니다.</li><li><b>이 폴더의 파일은 모두 남기기</b>, <b>이 폴더에서 먼저 옮기기</b>: 수백 개를 폴더 단위로 한 번에 정할 때 씁니다.</li></ul>
+<p>두 번 누르거나 <kbd>Enter</kbd>를 치면 윈도우에 연결된 프로그램으로 열립니다. txt를 야문 클린리더로 열고 싶으면 탐색기에서 txt의 연결 프로그램을 클린리더로 정해 두면 됩니다.</p>
+<p>다른 프로그램에서 파일을 지우거나 바꾼 뒤 앱으로 돌아오면, 화면에 보이는 줄을 확인해 달라진 파일을 목록에서 뺍니다.</p>
+
+<h2 id="compare">6. 나란히 비교</h2>
+{{m_photo}}<p class="cap">어느 줄을 눌러도 맨 위는 항상 남길 파일입니다</p>
+<ul><li>맨 위(칸이 넓으면 왼쪽)는 <b>항상 남길 파일</b>이고, 그다음이 지금 누른 파일입니다.</li><li>사진은 두 그림을, 문서는 글자 수·회차·빠진 회차와 그 파일에만 있는 글을, 압축은 속 파일 목록을 보여 줍니다.</li><li>영상과 문서는 윈도우가 미리보기를 만들어 줄 때 그 장면이 나옵니다.</li><li>그림을 두 번 누르면 연결된 프로그램으로 열립니다.</li></ul>
+<h3>파일 두 개만 비교하기</h3>{{m_diff}}<p class="cap">두 글에서 서로에게만 있는 부분을 보여 줍니다</p>
+
+<h2 id="novel">7. 소설·문서</h2>
+<ul><li><b>txt·cap·md·epub·docx·hwp·hwpx·odt·pdf</b>의 본문을 읽어 비교합니다. 확장자가 달라도 찾습니다.</li><li>저장 방식(UTF-8·ANSI·UTF-16 등), 줄바꿈, 띄어쓰기가 달라도 같은 글로 봅니다.</li><li><b>문장부호나 기호, 숫자만 다른 글</b>은 묶어서 보여 주되 자동으로 고르지 않습니다. 가계부나 메모처럼 기호 하나가 뜻을 바꿀 수 있기 때문입니다.</li><li>중국어 번체와 간체를 맞춰 비교합니다. 원문과 번역본은 다른 글로 봅니다.</li><li>txt와 hwp·pdf·epub처럼 형식이 다르면, 본문이 같아도 그림과 서식이 다를 수 있어 보여 주기만 합니다.</li><li>암호 문서, 글자가 없는 스캔 PDF, doc·rtf·mobi는 완전히 똑같은 파일만 찾습니다.</li></ul>
+<h3>얼마나 달라도 같은 문서로 보나</h3>
+<table><tr><th>두 문서의 차이</th><th>판정</th><th>자동으로 고르나</th></tr>
+<tr><td>줄바꿈·띄어쓰기·저장 방식</td><td>내용 같음</td><td>예</td></tr>
+<tr><td>긴 글에 그대로 다 들어 있음</td><td>포함됨</td><td>예</td></tr>
+<tr><td>문장부호·기호·쪽 번호</td><td>내용 같음 (주황색)</td><td>아니요</td></tr>
+<tr><td>글자가 하나라도 다름</td><td>비슷함 · 다른 글자 수 표시</td><td>아니요</td></tr></table>
+<p>'비슷함'은 [옵션]의 '비슷한 것'에 따라 거의 같은 것만은 95%, 비슷한 것까지는 85%, 넓게는 65% 이상 같을 때 나옵니다. 어디가 다른지는 오른쪽 칸에 보입니다.</p>
+<h3>회차가 있는 소설</h3>
+<table><tr><th>파일</th><th>처리</th></tr>
+<tr><td>하늘 1-23 / 하늘 1-44</td><td>1-44에 앞 내용이 그대로 들어 있으면 <b>1-23을 자동으로 고릅니다</b>.</td></tr>
+<tr><td>하늘 1-23 / 하늘 24-44</td><td>이어지는 회차이므로 <b>둘 다 그대로</b> 둡니다.</td></tr>
+<tr><td>1-23, 24-44, 1-44</td><td>1-44만 남기고 나머지를 고릅니다.</td></tr>
+<tr><td>이름은 겹치고 본문이 다름</td><td>다른 번역본일 수 있어 '이름만'으로 보여 줍니다.</td></tr></table>
+<p>파일이 서로 다른 폴더에 있어도 됩니다. 이름의 <code>[완결]</code>, <code>@작가명</code>, 번역·최종본 같은 꼬리표는 알아서 무시합니다.</p>
+
+<h2 id="photo">8. 사진</h2>
+<ul><li>크기를 줄였거나 다시 저장한 사진, 카메라가 조금 움직였거나 밝기가 조금 다른 사진도 '비슷함'으로 찾습니다. [옵션]의 비슷한 것을 '넓게'로 두면 돌리거나 뒤집은 사진도 찾습니다.</li><li>연속으로 찍은 사진은 <b>'따로 찍은 사진'</b>으로 표시하고 자동으로 고르지 않습니다. 비슷한 정도는 모두 그 묶음의 남길 사진과 비교한 값입니다. 보기 목록에서 '따로 찍은 사진 빼고'를 고르면 숨길 수 있습니다.</li><li>AI 그림의 생성 정보나 사진의 촬영 정보가 서로 다르면 그림이 같아도 자동으로 고르지 않습니다.</li><li>webp·heic는 윈도우에 그 형식을 여는 기능이 있어야 비슷한 것까지 찾습니다. 없으면 똑같은 파일만 찾습니다.</li><li>뷰어나 NAS가 만든 썸네일 폴더는 건너뜁니다.</li></ul>
+
+<h2 id="archive">9. 압축·영상·그 외</h2>
+<ul><li><b>zip·cbz·rar·cbr·7z</b>는 풀지 않고 속 파일을 비교합니다. zip과 7z처럼 형식이 달라도 찾습니다.</li><li>암호로 목록이 잠긴 압축, 나눈 압축, alz·egg는 똑같은 파일만 찾습니다.</li><li><b>영상·소리</b>는 똑같은 파일과, 제목·앨범 그림 같은 정보만 다른 mp3·flac·m4a·mp4·mov를 찾습니다. 화질을 바꾸거나 mp4를 mkv로 바꾼 영상은 찾지 못합니다.</li><li><b>그 외</b> 모든 파일은 완전히 똑같은 것을 찾습니다.</li><li>속 파일이 모두 똑같은 폴더는 <b>'폴더째 같음'</b>으로 묶어 한 번에 정리합니다.</li></ul>
+
+<h2 id="stop">10. 멈추기와 지난 결과</h2>
+{{m_stop}}
+<ul><li><b>이어서 검사</b>: 이미 읽은 사진과 큰 파일은 다시 읽지 않습니다. 문서 비교는 처음부터 다시 합니다.</li><li><b>여기까지 찾은 결과 보기</b>: 확인이 끝난 묶음만 먼저 정리할 수 있습니다.</li><li><b>이전 결과로 돌아가기</b>: 다시 검사하기 전의 결과로 돌아갑니다.</li></ul>
+<h3>앱을 껐다 켰을 때</h3><p>마지막 결과가 저장되어 있어, 폴더 이름이나 [지난 결과 보기]를 누르면 바로 열립니다. 그 사이 지워지거나 바뀐 파일은 빼고 보여 주며, 새 파일이 생겼으면 다시 검사할지 묻습니다.</p>
+
+<h2 id="move">11. 보관 폴더와 되돌리기</h2>
+<p>옮긴 파일은 <b>'야문 파일 정리기 - 옮긴 중복 파일'</b> 폴더에 날짜와 시각별로 들어갑니다. 위치는 [옵션]의 '옮길 곳'에서 정합니다.</p>
+<table><tr><th>고르는 것</th><th>보관되는 곳</th></tr>
+<tr><td>자동 (기본)</td><td>내장 드라이브의 파일은 그 드라이브 안(앱이 있는 드라이브면 앱 폴더 안), USB·외장하드·네트워크의 파일은 PC의 앱 폴더</td></tr>
+<tr><td>앱 폴더</td><td>모두 프로그램이 있는 폴더 안</td></tr><tr><td>같은 드라이브</td><td>항상 파일이 있던 드라이브 안</td></tr><tr><td>직접 고르기</td><td>원하는 폴더 한 곳</td></tr></table>
+<h3>공간은 언제 생기나</h3><ul><li><b>다른 드라이브로 옮기면</b> 원래 드라이브에 바로 생깁니다. 복사하므로 시간이 걸립니다. USB나 외장하드를 비울 때 알맞습니다.</li><li><b>같은 드라이브 안에서 옮기면</b> 바로 끝나지만, 보관 폴더를 비워야 공간이 생깁니다.</li></ul>
+<h3>되돌리기</h3><ul><li>[되돌리기]를 누르면 언제 몇 개를 옮겼는지 목록이 나옵니다. 골라서 원래 자리로 돌립니다.</li><li>그 자리에 같은 이름이 있으면 덮어쓰지 않고 이름에 (되돌림)을 붙입니다.</li><li>USB에서 옮긴 파일은 그 USB를 꽂고 되돌리세요. 드라이브 글자가 바뀌어도 찾아갑니다.</li></ul>
+<div class="warn"><b>구글 드라이브·원드라이브 등 동기화 폴더:</b> 파일을 옮기면 인터넷과 다른 기기에서도 사라집니다. 옮기기 전에 알려 드리며, 되돌리면 다시 올라갑니다.</div>
+<div class="warn"><b>새 버전으로 바꿀 때:</b> 앱 폴더 안에 보관 폴더가 있을 수 있습니다. 앱 폴더를 통째로 지우지 말고 새 파일을 덮어쓰세요.</div>
+
+<h2 id="option">12. 옵션</h2>{{m_opt}}
+<table><tr><th>옵션</th><th>설명</th></tr>
+<tr><td>비슷한 것</td><td>얼마나 비슷한 파일까지 보여 줄지 정합니다. 보여 주기만 하고 자동으로 고르지는 않습니다.</td></tr>
+<tr><td>남길 파일</td><td>내용이 같은 파일 가운데 남길 것을 정하는 기준입니다.</td></tr>
+<tr><td>이름·회차만 겹치는 문서</td><td>본문이 다른 번역본도 함께 보고 싶을 때 켭니다.</td></tr>
+<tr><td>파일 크기</td><td>이보다 작은 파일은 검사하지 않습니다.</td></tr>
+<tr><td>하위 폴더도 검사</td><td>끄면 넣은 폴더 바로 아래의 파일만 봅니다.</td></tr>
+<tr><td>건너뛰기</td><td>프로그램·숨김·썸네일 폴더를 건너뜁니다.</td></tr>
+<tr><td>옮길 곳</td><td>보관 폴더의 위치입니다. <a href="#move">11장</a>을 보세요.</td></tr></table>
+<h3>이름 규칙 (정규식) — 몰라도 됩니다</h3><p>'건너뛸 것' 상자 오른쪽 위에 있습니다. 비워 두면 아무 영향이 없습니다.</p>
+<table><tr><th>칸</th><th>예</th></tr><tr><td>건너뛸 이름</td><td><code>샘플|미리보기</code> 이름에 둘 중 하나가 있으면 검사하지 않음<br><code>\.(srt|nfo)$</code> 끝이 .srt나 .nfo인 파일은 검사하지 않음</td></tr><tr><td>비교할 때 지울 부분</td><td><code>^\d+_</code> 이름 앞의 번호를 빼고 제목과 회차를 비교</td></tr></table>
+<p>아래 칸에 파일 이름을 넣으면 규칙이 어떻게 적용되는지 미리 볼 수 있습니다.</p>
+
+<h2 id="reset">13. 초기화와 비우기</h2><p>오른쪽 위 [⋯] 메뉴에 있습니다.</p>
+<table><tr><th>초기화 항목</th><th>처음 상태가 되는 것</th><th>그대로 두는 것</th></tr>
+<tr><td>설정</td><td>옵션, 찾을 파일, 화면 색, 폴더 목록, 보관 폴더를 둘 위치</td><td>지난 결과, '중복 아님' 표시</td></tr>
+<tr><td>지난 결과와 기억 파일</td><td>저장된 결과, 다시 검사할 때 쓰는 기억</td><td>설정, '중복 아님' 표시</td></tr>
+<tr><td>'중복 아님' 표시</td><td>묶지 않기로 한 기억</td><td>설정, 지난 결과</td></tr><tr><td>모두</td><td>위 세 가지</td><td>아래 참고</td></tr></table>
+<div class="note">어떤 초기화도 <b>내 파일, 보관 폴더에 옮겨 둔 파일, 정리 기록</b>은 건드리지 않습니다. 초기화한 뒤에도 [되돌리기]를 할 수 있습니다.</div>
+<h3>지난 정리 비우기 (휴지통으로)</h3><p>옮긴 날짜별로 골라, 옮겨 둔 파일과 그 기록을 함께 윈도우 휴지통으로 보냅니다. 그 뒤에는 [되돌리기]를 할 수 없지만, 휴지통을 비우기 전에는 휴지통에서 꺼낼 수 있습니다. 공간은 휴지통을 비워야 생깁니다.</p>
+
+<h2 id="name">14. 특이한 이름과 맥 파일</h2>
+<ul><li>끝이 점이나 공백인 이름, CON·NUL 같은 금지 이름, 깨진 글자가 든 이름도 찾고 옮기고 되돌립니다. 탐색기에서 지워지지 않던 파일도 됩니다.</li><li>보관 폴더 안에서는 탐색기로 다룰 수 있는 이름으로 고쳐 두고, 되돌릴 때 원래 이름을 살립니다.</li><li>이름에서 글 방향을 뒤집어 확장자를 속이는 글자는 □로 표시합니다.</li><li>맥에서 온 파일의 풀린 자모(ㅎㅏㄴㄱㅡㄹ)는 이름과 본문 모두 합쳐서 비교합니다. <code>.DS_Store</code>, <code>._파일</code>, <code>__MACOSX</code>는 비교하지 않습니다.</li></ul>
+
+<h2 id="safe">15. 안전 장치</h2>
+<ul><li>파일을 바로 지우는 기능이 없습니다. 옮기거나 휴지통으로 보냅니다.</li><li>묶음마다 적어도 한 파일은 반드시 남습니다.</li><li>옮기기 바로 전에 옮길 파일과 남을 파일이 검사한 때 그대로인지 다시 확인하고, 바뀌었으면 건너뜁니다.</li><li>다른 드라이브로 옮길 때는 복사한 내용이 원본과 같은지 확인한 뒤에 원본을 치웁니다.</li><li>옮기기 전에 먼저 기록을 남기므로, 중간에 꺼져도 되돌릴 수 있습니다.</li><li>윈도우 폴더와 프로그램 설치 폴더는 검사하지 않습니다.</li><li>PC에 내려받지 않은 클라우드 파일은 건너뜁니다.</li><li>인터넷을 쓰지 않습니다.</li></ul>
+
+<h2 id="key">16. 단축키</h2>
+<table><tr><th>키</th><th>하는 일</th></tr><tr><td><kbd>F5</kbd></td><td>검사 시작 · 다시 검사</td></tr><tr><td><kbd>Esc</kbd></td><td>멈추기</td></tr><tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>목록에서 움직이기</td></tr><tr><td><kbd>Space</kbd></td><td>옮길 파일로 고르기 · 풀기</td></tr><tr><td><kbd>Enter</kbd></td><td>파일 열기</td></tr><tr><td><kbd>F2</kbd></td><td>이름 바꾸기</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>파일 복사 (탐색기에 붙여넣기)</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>목록에서 찾기</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>폴더 고르기</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>되돌리기</td></tr></table>
+
+<h2 id="faq">17. 자주 묻는 것</h2>
+<h3>옮겼는데 디스크 공간이 그대로예요</h3><p>같은 드라이브 안에서 자리만 옮긴 경우입니다. 확인한 뒤 보관 폴더를 비우고 휴지통도 비우면 공간이 생깁니다.</p>
+<h3>같은 소설인데 안 묶여요</h3><p>번역이나 본문이 다르면 다른 글로 봅니다. 두 파일을 창에 끌어다 놓으면 얼마나 다른지 볼 수 있습니다. 찾을 파일에서 '문서'가 켜져 있는지, 옵션의 파일 크기보다 작지 않은지도 확인하세요.</p>
+<h3>연속으로 찍은 사진이 너무 많이 나와요</h3><p>목록 오른쪽 위 고르기 칸에서 '따로 찍은 사진 빼고'를 고르세요.</p>
+<h3>처음 검사는 느린데 두 번째는 빨라요</h3><p>한 번 읽은 사진과 큰 파일을 기억해 두기 때문입니다.</p>
+<h3>윈도우가 실행을 막아요</h3><p>인터넷에서 받은 서명 없는 프로그램이라 'Windows의 PC 보호' 창이 나올 수 있습니다. 받은 곳이 믿을 만하면 [추가 정보]의 [실행]을 누르세요.</p>
+
+<h2 id="files">18. 앱이 만드는 파일</h2>
+<table><tr><th>이름</th><th>쓰임</th></tr><tr><td>YamoonFileCleaner.ini</td><td>설정과 폴더 목록</td></tr><tr><td>YamoonFileCleaner.last</td><td>마지막 검사 결과 (지워도 됩니다)</td></tr><tr><td>YamoonFileCleaner.cache</td><td>다시 검사할 때 빠르게 하는 기억 (지워도 됩니다)</td></tr><tr><td>YamoonFileCleaner_중복아님.txt</td><td>'중복 아님'으로 표시한 짝</td></tr><tr><td>야문 파일 정리기 - 옮긴 중복 파일</td><td>옮겨 둔 파일. 필요한 것이 없는지 확인하고 지우세요.</td></tr></table>
+<h2 id="license">19. 라이선스와 출처</h2>
+<p>MIT 라이선스입니다. 누구나 무료로 쓰고, 고치고, 다시 배포할 수 있습니다. 다시 배포하거나 고쳐서 배포할 때는 <b>LICENSE.txt에 있는 원작자(야문 짱)와 출처 주소를 지우지 말고 함께 넣어 주세요.</b> 있는 그대로 제공되며, 사용으로 생긴 문제에 대해 제작자는 책임지지 않습니다.</p>
+<p>출처: <a href="https://github.com/Yamoon-jjang/Yamoon-File-Cleaner">https://github.com/Yamoon-jjang/Yamoon-File-Cleaner</a></p>
+<p class="lead" style="margin-top:36px">야문 짱 &amp; Claude 협동작</p>
+</main></div></body></html>

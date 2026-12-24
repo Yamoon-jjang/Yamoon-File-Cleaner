@@ -1,0 +1,12 @@
+comctl32.dll
+comdlg32.dll
+gdi32.dll
+gdiplus.dll
+kernel32.dll
+msimg32.dll
+msvcrt.dll
+normaliz.dll
+ole32.dll
+shell32.dll
+shlwapi.dll
+user32.dll

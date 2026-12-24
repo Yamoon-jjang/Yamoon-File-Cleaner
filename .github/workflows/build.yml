@@ -1,0 +1,104 @@
+name: Build Yamoon File Cleaner (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/screenshots/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64 (GCC 13, win32 threads)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q g++-mingw-w64-x86-64-win32 binutils-mingw-w64-x86-64
+          x86_64-w64-mingw32-g++-win32 --version | head -1 | grep ' 13' || { echo 'GCC 13 required'; exit 1; }
+      - name: Build
+        run: |
+          sh build.sh
+          sh tests/build_cli.sh
+      - name: Check the executable (imports, security flags, version info, no packing)
+        run: |
+          set -e
+          EXE=out/YamoonFileCleaner.exe
+          x86_64-w64-mingw32-objdump -p $EXE > /tmp/pe.txt
+          grep 'DLL Name' /tmp/pe.txt | awk '{print tolower($3)}' | sort > /tmp/imports.txt
+          sort tests/expected_dlls.txt | diff -u - /tmp/imports.txt || { echo 'Unexpected DLL imports'; exit 1; }
+          for f in DYNAMIC_BASE NX_COMPAT HIGH_ENTROPY_VA TERMINAL_SERVICE_AWARE; do grep -q $f /tmp/pe.txt || { echo "$f missing"; exit 1; }; done
+          if grep -aq 'UPX!' $EXE; then echo 'Packed executable is not allowed'; exit 1; fi
+          VER=$(grep -oP 'kVersion\[\] = L"\K[^"]+' src/main.cpp)
+          grep -q "사용 설명서" dist/README.txt && head -1 dist/README.txt | grep -q "$VER"
+          sha256sum $EXE
+      - name: Assemble portable folder
+        run: |
+          set -e
+          mkdir -p "pkg/야문 파일 정리기"
+          cp out/YamoonFileCleaner.exe "dist/사용 설명서.html" dist/README.txt dist/THIRD_PARTY_NOTICES.txt "pkg/야문 파일 정리기/"
+          cp LICENSE "pkg/야문 파일 정리기/LICENSE.txt"
+          ls -la "pkg/야문 파일 정리기"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YamoonFileCleaner-Windows
+          path: pkg/
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scan-cli
+          path: out/scan_cli.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  windows:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scan-cli
+          path: out
+      - name: Find, move and undo on real Windows
+        run: python tests/check_windows.py out/scan_cli.exe
+
+  release:
+    needs: windows
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: YamoonFileCleaner-Windows
+          path: pkg
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          VER=$(grep -oP 'kVersion\[\] = L"\K[^"]+' src/main.cpp); TAG="v${VER}"; NOTES=".github/release-notes/${TAG}.md"; ZIP="Yamoon-File-Cleaner-${TAG}-Windows.zip"
+          if [ ! -f "$NOTES" ]; then echo "NO_RELEASE_NOTES=$NOTES (skipped)"; exit 0; fi
+          (cd pkg && python3 -c "import shutil,sys; shutil.make_archive('../r','zip','.')") && mv r.zip "$ZIP"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            git tag -f "$TAG" "$GITHUB_SHA" && git push -f origin "refs/tags/$TAG"
+            gh release upload "$TAG" "$ZIP" --clobber && gh release edit "$TAG" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" "$ZIP" --target "$GITHUB_SHA" --title "야문 파일 정리기 ${TAG}" --notes-file "$NOTES"
+          fi
