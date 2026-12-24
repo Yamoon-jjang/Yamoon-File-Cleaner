@@ -1,0 +1,8 @@
+# 야문 파일 정리기 — 작업 안내 (Claude용)
+
+- 구성과 뒤에 붙일 기능은 `개발 메모.txt`. 사용자는 자기 PC에서 빌드하지 않으며 빌드·릴리스는 `.github/workflows/build.yml`이 한다(main에 올리면 한 번 빌드 → 실제 윈도우 확인 → 릴리스).
+- 가장 중요한 것: 같은 내용이 남지 않는 파일을 자동으로 고르면 안 된다. 애매하면 보여 주기만 한다.
+- 고친 뒤: `tests/run_tests.py`(정해진 경우), `tests/release/`(무작위·고장), `tests/check_windows.py`.
+- 설명서 원본은 `docs/manual.html`(그림 자리는 {{이름}}), 배포본은 그림을 넣은 `dist/사용 설명서.html`.
+- 버전: `src/main.cpp`의 kVersion, `src/app.rc` 네 곳, `dist/README.txt` 첫 줄, 설명서 제목, `.github/release-notes/v<버전>.md`.
+- 커밋은 GitHub API로 만들어 Verified로 표시되게 한다. README.md에는 버전별 변경을 쓰지 않는다.
