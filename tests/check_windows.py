@@ -7,7 +7,15 @@ def T(m,c,o=''):
     global bad; print('통과' if c else '실패',m); 
     if not c: bad+=1; print(o[-1500:])
 def w(p,b): p=os.path.join(D,p); os.makedirs(os.path.dirname(p),exist_ok=True); open(p,'wb').write(b if isinstance(b,bytes) else b.encode())
-snap=lambda:{os.path.relpath(os.path.join(a,f),D):hashlib.md5(open(('\\\\?\\' if WIN else '')+os.path.join(a,f),'rb').read()).hexdigest() for a,_,fs in os.walk(D) for f in fs}
+def snap():  # 윈도우에서는 \\\\?\\ 를 붙여 NUL.txt 나 끝이 점인 이름도 그대로 다룸 (os.path 함수는 장치 이름으로 바꿔 버림)
+    top=('\\\\?\\' if WIN else '')+D; out={}; st=['']
+    while st:
+        r=st.pop()
+        for e in os.scandir(top+(os.sep+r if r else '')):
+            q=r+os.sep+e.name if r else e.name
+            if e.is_dir(): st.append(q)
+            else: out[q]=hashlib.md5(open(top+os.sep+q,'rb').read()).hexdigest()
+    return out
 def ch(s,a,b): return '\n\n'.join('제%d화\n'%c+'\n'.join(''.join(random.Random('%s%d.%d'%(s,c,l)).choices('가나다라검객무림천하강호비급소녀마을',k=50))+'.' for l in range(10)) for c in range(a,b+1))
 w('가/하늘 1-23.txt',ch('ㄱ',1,23)); w('나/하늘 1-44.txt',ch('ㄱ',1,44).replace('\n','\r\n').encode('utf-16')); w('가/강물 1-23.txt',ch('ㄴ',1,23)); w('나/강물 24-44.txt',ch('ㄴ',24,44)); w('나/'+unicodedata.normalize('NFD','맥 이름')+'.txt',unicodedata.normalize('NFD',ch('ㄷ',1,9))); w('가/맥 이름.txt',ch('ㄷ',1,9))
 s='\n'.join('항목%d = +%d.5'%(i,i) for i in range(40)); w('가/기호.txt',s); w('나/기호2.txt',s.replace('+7','-7')); b=random.Random(1).randbytes(1500000); w('가/큰 파일.bin',b); w('나/큰 파일 (1).bin',b)
