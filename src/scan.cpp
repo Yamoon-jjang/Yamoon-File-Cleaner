@@ -1265,7 +1265,7 @@ bool Scan(const Options& o, Result& r, Progress& p) {
     Finder f(o, r, p); f.cache.load(o.dataDir);
     auto finish = [&] { f.build(); FILETIME ft; GetSystemTimeAsFileTime(&ft); r.when = (u64)ft.dwHighDateTime << 32 | ft.dwLowDateTime; };
     auto stop = [&] { int s = p.stage; f.cache.save(); r.partial = true; finish(); p.stage = s; return false; };  // 이미 확인을 마친 짝만 묶음
-    f.walk(); if (p.cancel) return false; if (o.files.empty()) r.seen = Marks(r.items);
+    f.walk(); if (p.cancel) return false; r.seen = Marks(r.items);
     f.exact(); if (p.cancel) { f.cache.save(); return false; }
     if (o.files.empty()) f.folders();
     if (o.cats[C_TEXT]) f.texts(); if (p.cancel) return stop();
@@ -1327,7 +1327,7 @@ bool SaveResult(const Result& r, const std::vector<Root>& roots, const wstr& fil
     wstr tmp = file + L".tmp"; HANDLE h = CreateFileW(LongPath(tmp).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return false; bool ok = w.b.size() < (1u << 30); DWORD n; ok = ok && WriteFile(h, w.b.data(), (DWORD)w.b.size(), &n, nullptr) && n == w.b.size(); CloseHandle(h);
     if (ok) ok = MoveFileExW(LongPath(tmp).c_str(), LongPath(file).c_str(), MOVEFILE_REPLACE_EXISTING); if (!ok) DeleteFileW(LongPath(tmp).c_str()); return ok;
 }
-static bool ReadHead(Rd& d, LastInfo& li) { char m[8] = {}; d.raw(m, 8); if (!d.ok || memcmp(m, kLastMagic, 8)) return false; li.when = d.u(); li.groups = (u32)d.u(); u64 n = d.cnt(); for (u64 i = 0; i < n && d.ok; ++i) { Root q; q.kind = (int)d.u(); q.path = d.s(); if (q.kind < 0 || q.kind > 2) return false; li.roots.push_back(q); } return li.ok = d.ok; }
+static bool ReadHead(Rd& d, LastInfo& li) { char m[8] = {}; d.raw(m, 8); if (!d.ok || memcmp(m, kLastMagic, 8)) return false; li.when = d.u(); li.groups = (u32)d.u(); u64 n = d.cnt(); for (u64 i = 0; i < n && d.ok; ++i) { Root q; q.kind = (int)d.u(); q.path = d.s(); if (q.kind < 0 || q.kind > 3) return false; li.roots.push_back(q); } return li.ok = d.ok; }
 LastInfo PeekResult(const wstr& file) { LastInfo li; u64 s, m; std::string b; if (Stat(file, s, m) && s < (1u << 30)) { File f(file); b.resize((size_t)std::min<u64>(s, 1 << 20)); if (f.ok() && !b.empty() && f.read(&b[0], b.size()) == b.size()) { Rd d{b}; if (!ReadHead(d, li)) li = LastInfo(); } } return li; }
 bool LoadResult(const wstr& file, const Options& now, Result& r, Progress& p) {
     u64 s, m; std::string b; if (!Stat(file, s, m) || s >= (1u << 30) || !LoadAll(file, s, b)) return false; Rd d{b}; LastInfo li; if (!ReadHead(d, li)) return false;
@@ -1342,7 +1342,7 @@ bool LoadResult(const wstr& file, const Options& now, Result& r, Progress& p) {
     u64 g = d.cnt(); for (u64 i = 0; i < g && d.ok; ++i) { Group G; u64 c = d.u(); if (c >= C_N) return false; G.cat = (Cat)c; for (u64 k = d.cnt(); k-- && d.ok;) { u64 z = d.u(); if (z >= n) return false; G.items.push_back((int)z); r.items[(size_t)z].group = (int)i; } for (u64 k = d.cnt(); k-- && d.ok;) G.dirs.push_back(d.s()); if (!G.dirs.empty() && G.items.size() % G.dirs.size()) return false; r.groups.push_back(G); }
     u64 ns = d.cnt(); if (!d.ok || ns > b.size() / 8) return false; r.seen.resize((size_t)ns); if (ns) d.raw(&r.seen[0], (size_t)ns * 8); if (d.u() != 0x454E44 || !d.ok) return false;
     p.stage = 8; p.done = 0; p.total = n; std::vector<char> gone((size_t)n, 0); Parallel((size_t)n, Cores(), p, [&](size_t i) { gone[i] = !Unchanged(r.items[i]); ++p.done; }); if (p.cancel) return false; Prune(r, gone, {});
-    Options o = now; o.roots = li.roots; o.files.clear(); Result t; Finder f(o, t, p); f.walk(); if (p.cancel) return false; auto m2 = Marks(t.items);   // 목록만 훑어 그 사이 달라진 것을 셈
+    Options o = now; o.roots = li.roots; o.files.clear(); if (!li.roots.empty() && li.roots[0].kind == 3) { for (auto& q : li.roots) o.files.push_back(q.path); o.roots.clear(); o.minSize = 1; std::fill(o.cats, o.cats + C_N, true); }  /* 3: 파일끼리 비교한 것 */ Result t; Finder f(o, t, p); f.walk(); if (p.cancel) return false; auto m2 = Marks(t.items);   // 목록만 훑어 그 사이 달라진 것을 셈
     std::vector<u64> df; std::set_difference(m2.begin(), m2.end(), r.seen.begin(), r.seen.end(), std::back_inserter(df)); r.fresh = df.size(); df.clear(); std::set_difference(r.seen.begin(), r.seen.end(), m2.begin(), m2.end(), std::back_inserter(df)); r.lost = df.size(); return true;
 }
 void MakeKeeper(Result& r, int t) {
@@ -1595,7 +1595,9 @@ void LoadMeta(std::vector<NameFile>& f, int need, Progress& p) {
             if ((need & META_SHOT) && !m->shot.wYear) { m->shot = day(gPhoto, 36867); if (!m->shot.wYear) m->shot = day(gMedia, 100); }
             if ((need & META_SIZE) && !m->w) { m->w = num(gImg, 3); m->h = num(gImg, 4); if (!m->w) { m->w = num(gVid, 3); m->h = num(gVid, 4); } } if (need & META_CAM) { m->camera = str(gPhoto, 272); if (m->camera.empty()) m->camera = str(gPhoto, 271); } if (need & META_MUSIC) { m->artist = str(gMusic, 2); m->title = str(gSum, 2); m->album = str(gMusic, 4); m->track = num(gMusic, 7); } s->Release();
         } x.meta = m;
-    } if (wic) wic->Release();
+    } if (wic) wic->Release(); if (!(need & (META_EPI | META_EPIALL)) || p.cancel) return;
+    std::vector<int> v; for (size_t i = 0; i < f.size(); ++i) if (!f[i].isDir && f[i].meta && f[i].size <= kTextMax && TextExt(ExtOf(f[i].path())) && ((need & META_EPIALL) || EpiBlank(f[i].name))) v.push_back((int)i);
+    p.stage = 13; p.done = 0; p.total = v.size(); Parallel(v.size(), Cores(), p, [&](size_t k) { NameFile& x = f[v[k]]; try { Item it; it.path = x.path(); it.size = x.size; it.mtime = x.mtime; it.cat = C_TEXT; U32 s; wstr enc; if (ReadText(it, s, enc)) { TextInfo t; Chapters(s, t); x.meta->epFrom = t.chFirst; x.meta->epTo = t.chLast; x.meta->epCount = t.chCount; } } catch (const std::exception&) {} ++p.done; });
 }
 
 // ---------------------------------------------------------------- 이름 변경·이동·복사 실행과 되돌리기
