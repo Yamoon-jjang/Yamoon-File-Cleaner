@@ -1,5 +1,12 @@
 // 야문 파일 정리기 - 화면 (Win32, 한 창에 직접 그림)
 #include "rename.h"
+#if __has_include("build_info.h")
+#include "build_info.h"
+#else
+#define BUILD_NO 0
+#define BUILD_SHA L""
+#define BUILD_UTC 0LL
+#endif
 #include <windowsx.h>
 #include <commctrl.h>
 #include <objidl.h>
@@ -925,7 +932,28 @@ static void RowMenu(int n, POINT p) {
 }
 static void About() {
     wchar_t me[32768]; GetModuleFileNameW(nullptr, me, 32768); wstr md = me; md = md.substr(0, md.find_last_of(L'\\')); wstr rd = md + L"\\사용 설명서.html"; if (GetFileAttributesW(rd.c_str()) == INVALID_FILE_ATTRIBUTES) rd = md + L"\\README.txt"; bool has = GetFileAttributesW(rd.c_str()) != INVALID_FILE_ATTRIBUTES;
-    wstr s = L"1. 검사할 폴더를 넣습니다. 절대 건드리면 안 되는 폴더는 '보호'로 바꿉니다.\n2. [검사 시작]을 누르면 내용을 읽어 중복을 찾습니다.\n3. 똑같거나 다른 파일에 모두 들어 있는 파일만 자동으로 골라 둡니다. 비슷한 파일은 오른쪽 비교를 보고 직접 고르세요.\n4. [보관 폴더로 옮기기]를 누릅니다. 원하는 폴더로 보내려면 [다른 폴더로]를 누릅니다.\n\n[파일명 일괄 변경]\n폴더나 파일을 넣고, 오른쪽에서 바꿀 방법을 고르면 바뀔 이름이 바로 보입니다. 확인한 뒤 [이름 바꾸기]를 누릅니다.\n\n옮긴 파일과 바꾼 이름은 모두 [되돌리기]로 돌릴 수 있습니다.\n\n판올림 " + wstr(kVersion) + L" · 야문 짱 & Claude 협동작"; if (has) s += L"\n\n그림이 있는 자세한 사용 설명서를 열까요?"; if (Ask(L"사용법", s, has ? MB_YESNO | MB_ICONINFORMATION : MB_ICONINFORMATION) == IDYES) ShellExecuteW(g_wnd, L"open", rd.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    wstr s = L"1. 검사할 폴더를 넣습니다. 절대 건드리면 안 되는 폴더는 '보호'로 바꿉니다.\n2. [검사 시작]을 누르면 내용을 읽어 중복을 찾습니다.\n3. 똑같거나 다른 파일에 모두 들어 있는 파일만 자동으로 골라 둡니다. 비슷한 파일은 오른쪽 비교를 보고 직접 고르세요.\n4. [보관 폴더로 옮기기]를 누릅니다. 원하는 폴더로 보내려면 [다른 폴더로]를 누릅니다.\n\n[파일명 일괄 변경]\n폴더나 파일을 넣고, 오른쪽에서 바꿀 방법을 고르면 바뀔 이름이 바로 보입니다. 확인한 뒤 [이름 바꾸기]를 누릅니다.\n\n옮긴 파일과 바꾼 이름은 모두 [되돌리기]로 돌릴 수 있습니다."; if (has) s += L"\n\n그림이 있는 자세한 사용 설명서를 열까요?"; if (Ask(L"사용법", s, has ? MB_YESNO | MB_ICONINFORMATION : MB_ICONINFORMATION) == IDYES) ShellExecuteW(g_wnd, L"open", rd.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+static wstr BuildText() {  // 14  ·  2026-12-24 22:30  ·  8f8aa5b7
+    wstr s = BUILD_NO ? std::to_wstring(BUILD_NO) : wstr(L"시험본"); if (BUILD_UTC) { u64 t = ((u64)BUILD_UTC + 11644473600ull) * 10000000ull; s += L"   ·   " + TimeText(t); } if (*BUILD_SHA) s += wstr(L"   ·   ") + BUILD_SHA; return s;
+}
+// 정보 창. 자리와 글씨 크기는 야문 클린리더·Novel Translator의 정보 창과 같게 맞춤 (480×460)
+static INT_PTR CALLBACK InfoProc(HWND d, UINT m, WPARAM w, LPARAM l) {
+    static const int IW = 480, IH = 460; switch (m) {
+    case WM_INITDIALOG: { SetWindowTextW(d, (wstr(kApp) + L" 정보").c_str()); RECT r = RC(0, 0, S(IW), S(IH)), p; AdjustWindowRectEx(&r, (DWORD)GetWindowLongW(d, GWL_STYLE), FALSE, (DWORD)GetWindowLongW(d, GWL_EXSTYLE)); GetWindowRect(g_wnd, &p); int x = std::max<int>(0, (p.left + p.right - W(r)) / 2), y = std::max<int>(0, (p.top + p.bottom - H(r)) / 2); SetWindowPos(d, nullptr, x, y, W(r), H(r), SWP_NOZORDER);
+        MoveWindow(GetDlgItem(d, IDOK), S(IW - 24 - 96), S(IH - 20 - 34), S(96), S(34), FALSE); MoveWindow(GetDlgItem(d, 205), S(28), S(IH - 20 - 34), S(140), S(34), FALSE); return TRUE; }
+    case WM_ERASEBKGND: SetWindowLongPtrW(d, DWLP_MSGRESULT, 1); return TRUE;
+    case WM_DRAWITEM: { auto* q = (DRAWITEMSTRUCT*)l; bool ok = q->CtlID == IDOK, hit = q->itemState & (ODS_SELECTED | ODS_FOCUS); HDC o = g_dc; G::Graphics* og = g_g; g_dc = q->hDC; { G::Graphics g(q->hDC); g.SetSmoothingMode(G::SmoothingModeAntiAlias); g_g = &g; Fill(q->rcItem, C.paper); RECT r = q->rcItem; RR(r, 6, ok ? C.ac : hit ? C.sel : C.paper, ok ? (hit ? C.ink : C.ac) : hit ? C.ac : C.edge); g.Flush(G::FlushIntentionSync); T(ok ? L"확인" : L"최신 배포본 확인", r, ok ? g_fb : g_f, ok ? C.on : C.ink, DT_CENTER); } g_dc = o; g_g = og; return TRUE; }
+    case WM_PAINT: {
+        PAINTSTRUCT ps; HDC h = BeginPaint(d, &ps), o = g_dc; G::Graphics* og = g_g; RECT c; GetClientRect(d, &c); HDC mem = CreateCompatibleDC(h); HBITMAP bm = CreateCompatibleBitmap(h, W(c), H(c)); HGDIOBJ ob = SelectObject(mem, bm); g_dc = mem; Fill(c, C.paper); Fill(RC(0, 0, W(c), S(118)), C.pane); Fill(RC(0, S(118), W(c), S(119)), C.line);
+        HICON ic = (HICON)LoadImageW(g_inst, MAKEINTRESOURCEW(1), IMAGE_ICON, S(64), S(64), 0); if (ic) { DrawIconEx(mem, S(28), S(27), ic, S(64), S(64), 0, nullptr, DI_NORMAL); DestroyIcon(ic); }
+        HFONT big = CreateFontW(-MulDiv(160, g_dpi, 720), 0, 0, 0, FW_BOLD, 0, 0, 0, HANGUL_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"맑은 고딕"); int x = S(110), e = W(c) - S(20); T(kApp, RC(x, S(28), e, S(62)), big, C.ink); DeleteObject(big); T(L"버전 " + wstr(kVersion) + (BUILD_NO ? L"   ·   빌드 " + std::to_wstring(BUILD_NO) : wstr(L"   ·   시험본")), RC(x, S(63), e, S(85)), g_f, C.sub); T(L"Windows 10 이상  ·  설치 없이 실행", RC(x, S(84), e, S(105)), g_f, C.sub);
+        int lx = S(28), rw = W(c) - S(56), y = S(138); y += Lines(L"파일의 내용을 읽어 중복을 찾아 안전하게 정리하고, 여러 파일의 이름을 한꺼번에 바꾸는 프로그램입니다. 정리해 둔 폴더는 보호하고, 옮긴 파일과 바꾼 이름은 되돌릴 수 있습니다.", lx, y, rw, g_f, C.ink) + S(14);
+        std::pair<wstr, wstr> row[] = {{L"제작", L"야문 짱  &  Claude  (협동작)"}, {L"버전", kVersion}, {L"빌드", BuildText()}, {L"라이선스", L"무료 프로그램 (MIT)"}}; for (auto& q : row) { T(q.first, RC(lx, y, lx + S(65), y + S(22)), g_f, C.sub); T(q.second, RC(lx + S(65), y, lx + rw, y + S(22)), g_f, C.ink); y += S(22); }
+        y += S(8); Fill(RC(lx, y, lx + rw, y + S(1)), C.line); y += S(12); y += Lines(L"이 프로그램은 누구나 무료로 사용할 수 있습니다. 파일을 바로 지우지 않지만, 중요한 파일은 미리 백업해 두시기 바랍니다. 이 프로그램은 있는 그대로 제공되며, 사용으로 인해 생긴 문제에 대해 제작자는 책임지지 않습니다.", lx, y, rw, g_fs, C.sub) + S(10); Lines(L"Copyright © 2026 야문 짱. MIT License.", lx, y, rw, g_fs, C.sub);
+        BitBlt(h, 0, 0, W(c), H(c), mem, 0, 0, SRCCOPY); SelectObject(mem, ob); DeleteObject(bm); DeleteDC(mem); g_dc = o; g_g = og; EndPaint(d, &ps); return TRUE; }
+    case WM_COMMAND: if (LOWORD(w) == 205) { ShellExecuteW(d, L"open", L"https://github.com/Yamoon-jjang/Yamoon-File-Cleaner/releases/latest", nullptr, nullptr, SW_SHOWNORMAL); return TRUE; } if (LOWORD(w) == IDOK || LOWORD(w) == IDCANCEL) { EndDialog(d, 0); return TRUE; } return FALSE;
+    } return FALSE;
 }
 static INT_PTR CALLBACK RuleProc(HWND d, UINT m, WPARAM w, LPARAM) {
     auto get = [&](int id) { wchar_t b[1024]; GetDlgItemTextW(d, id, b, 1024); return wstr(b); };
@@ -1167,7 +1195,7 @@ static void Click(const Hit& h) {
     case H_ROOTSEL: if (g_mode) { g_nroot = g_nroot == h.arg ? -1 : h.arg; TopR() = 0; BuildNames(false); g_status = g_nroot >= 0 ? L"'" + FolderName(g_o.roots[g_nroot].path) + L"' 폴더만 보고 있습니다. 다시 누르면 모두 보입니다." : L"모든 폴더를 보고 있습니다."; break; } if (g_r) { g_rootSel = g_rootSel == h.arg ? -1 : h.arg; g_top = 0; g_tab = -1; BuildRows(false); g_status = g_rootSel >= 0 ? L"'" + FolderName(g_o.roots[g_rootSel].path) + L"' 폴더의 결과만 보고 있습니다. 다시 누르면 모두 보입니다." : L"모든 폴더의 결과를 보고 있습니다."; } else if (SamePast() >= 0) { OpenPast(SamePast()); return; } else { DoScan(); return; } break;
     case H_ROOTS: if (h.arg == 1) { std::vector<std::pair<wstr, int>> m; for (size_t i = 0; i < g_o.roots.size(); ++i) m.push_back({(g_o.roots[i].kind == 1 ? L"[보호] " : g_o.roots[i].kind == 2 ? L"[제외] " : L"") + g_o.roots[i].path, (int)i}); k = DropMenu(m, h.r); if (k >= 0) { Hit q = h; q.arg = k; q.id = H_ROOTKIND; Click(q); return; } } break;
     case H_OPTS: g_optsOpen = !g_optsOpen; SaveSettings(); break;
-    case H_MORE: { k = DropMenu({{L"보관 폴더 열기", 1}, {L"지난 정리 비우기 (휴지통으로)…", g_busy ? -1 : 6}, {L"", 0}, {g_mode ? L"고른 파일의 이름 목록 저장…" : L"결과 목록 저장…", !g_busy && (g_mode ? g_nOn > 0 : g_r && !g_r->groups.empty()) ? 2 : -1}, {L"파일끼리 비교…", g_busy || g_mode ? -1 : 3}, {L"지난 결과 보기…", g_busy || g_mode || g_past.empty() ? -1 : 8}, {L"", 0}, {L"화면 색 바꾸기…", 4}, {L"초기화…", g_busy ? -1 : 7}, {L"사용법", 5}}, h.r); if (k == 6) { EmptyPast(h.r); return; } if (k == 8) { ShowLast(h.r); return; } if (k == 7) { k = DropMenu({{L"설정을 처음 상태로", 1}, {L"지난 결과와 기억 파일 지우기", 2}, {L"'중복 아님' 표시 모두 지우기", g_o.ignored.empty() ? -1 : 3}, {L"", 0}, {L"모두 처음 상태로", 4}}, h.r); if (k > 0) Reset(k); return; } Hit q = h; q.arg = 0; q.id = k == 1 ? H_QOPEN : k == 2 ? H_EXPORT : k == 3 ? H_CMP : k == 4 ? H_THEME : k == 5 ? H_ABOUT : H_NONE; if (q.id) Click(q); return; }
+    case H_MORE: { k = DropMenu({{L"보관 폴더 열기", 1}, {L"지난 정리 비우기 (휴지통으로)…", g_busy ? -1 : 6}, {L"", 0}, {g_mode ? L"고른 파일의 이름 목록 저장…" : L"결과 목록 저장…", !g_busy && (g_mode ? g_nOn > 0 : g_r && !g_r->groups.empty()) ? 2 : -1}, {L"파일끼리 비교…", g_busy || g_mode ? -1 : 3}, {L"지난 결과 보기…", g_busy || g_mode || g_past.empty() ? -1 : 8}, {L"", 0}, {L"화면 색 바꾸기…", 4}, {L"초기화…", g_busy ? -1 : 7}, {L"사용법", 5}, {L"정보", 9}}, h.r); if (k == 9) { DialogBoxParamW(g_inst, MAKEINTRESOURCEW(203), g_wnd, InfoProc, 0); return; } if (k == 6) { EmptyPast(h.r); return; } if (k == 8) { ShowLast(h.r); return; } if (k == 7) { k = DropMenu({{L"설정을 처음 상태로", 1}, {L"지난 결과와 기억 파일 지우기", 2}, {L"'중복 아님' 표시 모두 지우기", g_o.ignored.empty() ? -1 : 3}, {L"", 0}, {L"모두 처음 상태로", 4}}, h.r); if (k > 0) Reset(k); return; } Hit q = h; q.arg = 0; q.id = k == 1 ? H_QOPEN : k == 2 ? H_EXPORT : k == 3 ? H_CMP : k == 4 ? H_THEME : k == 5 ? H_ABOUT : H_NONE; if (q.id) Click(q); return; }
     case H_SCAN: DoScan(); return; case H_UNDO: DoUndo(h.r); return; case H_EXPORT: Export(); return; case H_ABOUT: About(); return; case H_MOVE: DoMove(); return;
     case H_QOPEN: { auto v = RecoverDirs(); if (v.empty()) { g_status = L"아직 옮긴 파일이 없습니다."; break; } k = 0; if (v.size() > 1) { std::vector<std::pair<wstr, int>> m; for (size_t i = 0; i < v.size(); ++i) m.push_back({v[i], (int)i}); k = DropMenu(m, h.r); } if (k >= 0) ShellExecuteW(g_wnd, L"open", v[k].c_str(), nullptr, nullptr, SW_SHOWNORMAL); break; }
     case H_THEME: k = DropMenu({{L"청회색 (기본)", 1}, {L"미색", 3}, {L"어두운 색", 2}, {L"", 0}, {L"Windows 설정 따르기", 0}}, h.r, g_theme); if (k >= 0) { g_theme = k; ApplyTheme(); SaveSettings(); } break;
