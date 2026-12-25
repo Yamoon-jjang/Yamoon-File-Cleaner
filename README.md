@@ -2,11 +2,11 @@
 
 # 야문 파일 정리기
 
-**이름이 아니라 내용으로 찾는 중복 파일 정리기**
+**중복 파일 정리와 파일명 일괄 변경을 한 창에서**
 
-소설 · 사진 · 압축 · 문서 등 모든 파일의 중복을 찾아, 지우지 않고 안전하게 옮겨 주는 Windows 앱
+내용을 읽어 중복을 찾고, 여러 파일의 이름을 한꺼번에 바꾸는 Windows 앱. 모두 되돌릴 수 있습니다
 
-<sub>A portable Windows app that finds duplicate files by content — novels, photos, archives and documents — and moves them safely with one-click undo. · <a href="#english">English</a></sub>
+<sub>A portable Windows app that finds duplicate files by content and renames files in bulk, with undo for both. · <a href="#english">English</a></sub>
 
 [![Release](https://img.shields.io/github/v/release/Yamoon-jjang/Yamoon-File-Cleaner?label=%EB%B0%B0%ED%8F%AC%EB%B3%B8&color=2f5aa8)](https://github.com/Yamoon-jjang/Yamoon-File-Cleaner/releases/latest)
 ![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
@@ -20,11 +20,13 @@
 
 1. [최신 배포본](https://github.com/Yamoon-jjang/Yamoon-File-Cleaner/releases/latest)에서 zip을 받아 압축을 풉니다. 설치는 없습니다.
 2. `YamoonFileCleaner.exe`를 실행하고 폴더를 끌어다 놓습니다. 여러 개를 놓아도 됩니다.
-3. [검사 시작]을 누르고, 골라진 파일을 확인한 뒤 [보관 폴더로 옮기기]를 누릅니다.
+3. 할 일을 고릅니다.
+   - **중복 정리** — [검사 시작] → 골라진 파일 확인 → [보관 폴더로 옮기기]
+   - **파일명 일괄 변경** — 바꿀 방법 고르기 → 바뀔 이름 확인 → [이름 바꾸기]
 
-자세한 내용은 zip에 든 `사용 설명서.html`에 있습니다.
+자세한 내용은 zip에 든 `사용 설명서.html`에 그림과 함께 있습니다.
 
-## 무엇을 찾나
+## 중복 정리
 
 | 종류 | 하는 일 |
 |---|---|
@@ -38,9 +40,28 @@
 
 <img src="docs/screenshots/m_photo.png" alt="남길 사진과 비슷한 사진을 나란히 비교하는 화면" width="100%">
 
+고른 파일은 보관 폴더로 옮기거나, 원하는 **다른 폴더로 이동 · 복사**하거나, 탐색기에 붙여넣을 수 있습니다.
+
+## 파일명 일괄 변경
+
+바뀔 이름을 먼저 보여 주고, 확인한 뒤에 바꿉니다.
+
+| 작업 | 지금 이름 | 바뀔 이름 |
+|---|---|---|
+| 소설 이름 정리 | `[완결] 하늘_검객_1-44(1) @아무개.txt` | `하늘 검객 001-044 완.txt` |
+| 글자 바꾸고 번호 붙이기 | `IMG_바다.jpg` | `바다 002.jpg` |
+| 찍은 날짜로 | `IMG_3921.jpg` | `2026-12-24 001.jpg` |
+| 자막을 영상에 맞추기 | `ep01.srt` | `[자막] 드라마 01.srt` |
+| 깨진 이름 고치기 | `%EA%B0%80.txt` | `가.txt` |
+
+여러 기능을 이어서 한 번에 적용하고, 자주 쓰는 조합은 저장해 둘 수 있습니다. 정규식, 폴더 이름, 찍은 날 · 사진 크기 · 가수 · 곡명 같은 파일 정보도 쓸 수 있습니다.
+
+<img src="docs/screenshots/m_name2.png" alt="글자 바꾸기와 번호 붙이기를 함께 적용해 바뀔 이름을 보여 주는 화면" width="100%">
+
 ## 안전하게
 
-- **바로 지우지 않습니다.** 보관 폴더로 옮기고, [되돌리기]로 원래 자리에 돌립니다.
+- **바로 지우지 않습니다.** 보관 폴더로 옮기고, [되돌리기]로 원래 자리에 돌립니다. 바꾼 이름도 되돌립니다.
+- 같은 이름이 있어도 덮어쓰지 않습니다.
 - 조금이라도 다를 수 있는 파일은 보여 주기만 하고 자동으로 고르지 않습니다. 문장부호나 숫자 하나만 달라도 마찬가지입니다.
 - 묶음마다 적어도 한 파일은 반드시 남습니다.
 - 옮기기 직전에 파일이 검사한 때 그대로인지 다시 확인합니다.
@@ -56,7 +77,7 @@ Ubuntu 24.04에서 `g++-mingw-w64-x86-64-win32`를 설치하고 `sh build.sh`를
 
 ## English
 
-Yamoon File Cleaner is a portable duplicate finder for Windows 10/11 (64-bit). It compares file contents rather than names: text of novels and documents regardless of encoding or line breaks, resized or re-saved photos, the contents of zip/rar/7z archives, and whole folders. Nothing is deleted outright; selected duplicates are moved to a holding folder and can be restored with one click. The interface is in Korean. Released under the [MIT License](LICENSE); keep the copyright notice and source link when redistributing.
+Yamoon File Cleaner is a portable duplicate finder and bulk renamer for Windows 10/11 (64-bit). It compares file contents rather than names: text of novels and documents regardless of encoding or line breaks, resized or re-saved photos, the contents of zip/rar/7z archives, and whole folders. Nothing is deleted outright; selected duplicates are moved to a holding folder and can be restored with one click. The bulk renamer previews every new name, chains several steps (replace, numbering, dates, regular expressions and more), never overwrites, and can be undone. The interface is in Korean. Released under the [MIT License](LICENSE); keep the copyright notice and source link when redistributing.
 
 ---
 

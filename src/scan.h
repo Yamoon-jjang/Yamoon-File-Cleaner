@@ -1,5 +1,5 @@
 // 야문 파일 정리기 - 찾기·옮기기·되돌리기 엔진 (화면과 분리)
-// 뒤에 붙일 기능(이름 한꺼번에 바꾸기 등)은 '개발 메모.txt' 참고
+// 바뀔 이름을 계산하는 부분은 rename.*, 구성은 '개발 메모.txt' 참고
 #pragma once
 #include <windows.h>
 #include <atomic>
@@ -91,7 +91,7 @@ struct Result {
 };
 struct Progress {
     std::atomic<bool> cancel{false};
-    std::atomic<int> stage{0};              // 1 목록, 2 같은 파일, 3 글, 4 사진, 5 압축, 6 정리, 7 옮기기
+    std::atomic<int> stage{0};              // 1 목록, 2 같은 파일, 3 글, 4 사진, 5 압축, 6 정리, 7 옮기기, 9 이름 변경, 10 이동, 11 복사, 12 파일 정보
     std::atomic<u64> done{0}, total{0};
 };
 
@@ -108,15 +108,22 @@ u64 PairKey(const Item& a, const Item& b);              // '중복 아님' 기�
 std::vector<int> Peers(const Result& r, int item);     // 같은 기준을 둔 파일들(자신 제외). 이 가운데 하나는 남아야 함
 bool Unchanged(const Item& it);                        // 검사한 뒤 바뀌지 않았는가
 
-struct MoveReport { int moved = 0, failed = 0, skipped = 0; u64 bytes = 0; wstr session; std::vector<wstr> errors; std::vector<int> movedItems, staleItems; };
+struct FileOp { wstr from, to; u64 size = 0, mtime = 0; bool dir = false; int idx = -1; u32 vf = 0, vt = 0; };  // 이름 변경·이동·복사 하나
+struct MoveReport { int moved = 0, failed = 0, skipped = 0; u64 bytes = 0; wstr session; std::vector<wstr> errors; std::vector<int> movedItems, staleItems; std::vector<FileOp> pairs; };
 typedef std::function<wstr(const wstr& path)> RecoverFn;  // 파일 경로 → 그 파일을 옮겨 둘 보관 폴더
 void MoveSelected(Result& r, const RecoverFn& recover, MoveReport& rep, Progress& p);
-struct Session { wstr dir, label; int count = 0; u64 bytes = 0; };
+struct Session { wstr dir, label; int count = 0; u64 bytes = 0; int kind = -1; };
 std::vector<Session> ListSessions(const wstr& recoverDir);
 bool IsUsbDrive(wchar_t letter);                      // USB 메모리·USB로 연결한 외장하드인가
 extern const wchar_t kRecoverName[]; extern const wchar_t* const kRecoverOld[2]; bool IsRecoverName(const wstr& n);    // 보관 폴더 이름 (지금 / 예전)
 bool TrashSession(const wstr& dir, HWND w);              // 한 번에 옮긴 파일과 기록을 휴지통으로
 void UndoSession(const wstr& dir, MoveReport& rep, Progress& p);
+enum { OPS_RENAME, OPS_MOVE, OPS_COPY }; wstr OpsName(int kind);
+void RunOps(std::vector<FileOp>& v, int kind, const wstr& logDir, MoveReport& rep, Progress& p);  // 덮어쓰지 않음. 이름을 맞바꾸는 것도 됨. 복사는 기록하지 않음
+std::vector<Session> ListOps(const wstr& logDir);     // 되돌릴 수 있는 이름 변경·이동 (Session.dir = 기록 파일)
+void UndoOps(const wstr& log, MoveReport& rep, Progress& p);
+void Relink(Result& r, const std::vector<FileOp>& pairs);  // 바뀐 경로를 검사 결과에도 반영
+wstr FreePath(const wstr& p);                         // 이미 있으면 (2)를 붙인 빈 이름
 
 wstr LongPath(const wstr& p);
 wstr Nfc(const wstr& s);                              // 맥처럼 자모로 풀린 글자를 합침 (비교·표시용. 파일을 열 때는 원래 이름을 씀)
