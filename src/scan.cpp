@@ -1,5 +1,6 @@
 // 야문 파일 정리기 - 찾기·옮기기·되돌리기 엔진
 #include "scan.h"
+#include "rename.h"
 #include <shellapi.h>
 #include <regex>
 #include "archive.h"
@@ -55,9 +56,9 @@ template <class F> static void Parts(const wstr& p, F f) { size_t i = p.compare(
 bool OddPath(const wstr& p) { bool odd = false; Parts(p, [&](const wstr& w) { odd |= OddPart(w); }); return odd; }
 wstr IoPath(const wstr& p) { return p.size() < 240 && !OddPath(p) ? p : LongPath(p); }
 // 정규식은 이름에만 씀. 이름 길이에 비례하는 시간만 걸리는 방식(polynomial)이라 규칙이 어떻든 멈추지 않음
-static const std::wregex* Rule(const wstr& s, wstr* why = nullptr) {
-    static std::mutex mu; static std::unordered_map<wstr, std::unique_ptr<std::wregex>> m; std::lock_guard<std::mutex> l(mu); auto i = m.find(s); if (i != m.end() && (i->second || !why)) return i->second.get();
-    std::unique_ptr<std::wregex> r; try { if (s.size() > 300) throw std::regex_error(std::regex_constants::error_complexity); r = std::make_unique<std::wregex>(s, std::regex_constants::ECMAScript | std::regex_constants::icase | std::regex_constants::__polynomial); }
+static const std::wregex* Rule(const wstr& s, wstr* why = nullptr, bool cs = false) {
+    static std::mutex mu; static std::unordered_map<wstr, std::unique_ptr<std::wregex>> ma[2]; std::lock_guard<std::mutex> l(mu); auto& m = ma[cs]; auto i = m.find(s); if (i != m.end() && (i->second || !why)) return i->second.get();
+    std::unique_ptr<std::wregex> r; try { if (s.size() > 300) throw std::regex_error(std::regex_constants::error_complexity); r = std::make_unique<std::wregex>(s, std::regex_constants::ECMAScript | (cs ? std::regex_constants::ECMAScript : std::regex_constants::icase) | std::regex_constants::__polynomial); }
     catch (const std::regex_error& e) { r.reset(); if (why) switch (e.code()) { case std::regex_constants::error_paren: *why = L"괄호 ( )의 짝이 맞지 않습니다."; break; case std::regex_constants::error_brack: *why = L"대괄호 [ ]의 짝이 맞지 않습니다. 대괄호 글자 자체는 \\[ 로 적습니다."; break; case std::regex_constants::error_brace: case std::regex_constants::error_badbrace: *why = L"중괄호 { }를 잘못 적었습니다."; break; case std::regex_constants::error_badrepeat: *why = L"* + ? 앞에 되풀이할 것이 없습니다."; break; case std::regex_constants::error_escape: *why = L"\\ 뒤의 글자가 잘못되었습니다."; break; case std::regex_constants::error_range: *why = L"[가-힣] 같은 범위의 앞뒤가 뒤바뀌었습니다."; break; case std::regex_constants::error_backref: case std::regex_constants::error_complexity: *why = L"너무 길거나, 쓸 수 없는 기능(되돌림 참조 \\1)이 있습니다."; break; default: *why = L"정규식을 읽을 수 없습니다."; } } catch (const std::exception&) { r.reset(); if (why) *why = L"정규식을 읽을 수 없습니다."; }
     return (m[s] = std::move(r)).get();
 }
@@ -1395,9 +1396,9 @@ bool IsUsbDrive(wchar_t d) {
 struct CopyCtx { Progress* p; u64 at; };
 static DWORD CALLBACK OnCopy(LARGE_INTEGER, LARGE_INTEGER t, LARGE_INTEGER, LARGE_INTEGER, DWORD, DWORD, HANDLE, HANDLE, LPVOID c) { CopyCtx* x = (CopyCtx*)c; x->p->done = x->at + (u64)t.QuadPart; return x->p->cancel ? PROGRESS_CANCEL : PROGRESS_CONTINUE; }
 // 같은 드라이브면 자리만 바꾸고, 다른 드라이브면 복사 → 원본과 대조 → 원본 지우기. 실패하면 원본은 그대로, 오류 번호를 돌려줌 (1 = 대조가 다름)
-static DWORD MoveOne(const wstr& from, const wstr& to, Progress& p) {
+static DWORD MoveOne(const wstr& from, const wstr& to, Progress& p, bool quick = false) {  // quick: 이름만 바꿀 때. 하나마다 디스크에 다 적히기를 기다리지 않음 (기록이 먼저 남아 있음)
     wstr a = LongPath(from), b = LongPath(to);
-    if (MoveFileExW(a.c_str(), b.c_str(), MOVEFILE_WRITE_THROUGH)) return 0;
+    if (MoveFileExW(a.c_str(), b.c_str(), quick ? 0 : MOVEFILE_WRITE_THROUGH)) return 0;
     DWORD e = GetLastError(); if (e != ERROR_NOT_SAME_DEVICE) return e ? e : ERROR_GEN_FAILURE;
     // 지울 수 없는 파일(사용 중·쓰기 금지 디스크)은 복사하기 전에 알아냄
     DWORD at = GetFileAttributesW(a.c_str()); if (at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_READONLY)) SetFileAttributesW(a.c_str(), at & ~FILE_ATTRIBUTE_READONLY);
@@ -1531,3 +1532,148 @@ void UndoSession(const wstr& dir, MoveReport& rep, Progress& p) {
     for (auto& d : o) RemoveDirectoryW(LongPath(d).c_str());
     p.done = seen; Tidy(dir);
 }
+
+// ---------------------------------------------------------------- 이름 변경: 도구·파일 목록·부가 정보 (이름 계산은 rename.cpp)
+const void* NameRegex(const wstr& s, bool cs, wstr* why) { return Rule(s, why, cs); }
+wstr SimplifyText(const wstr& s) { wstr o = s; for (auto& c : o) c = Simplify(Compat(c)); return o; }
+bool DropCopyMark(wstr& s) { wstr t = s; if (!StripCopy(t) || t.empty()) return false; s = t; return true; }
+wstr LowerText(const wstr& s) { return Lower(s); }
+wstr SafeName(const wstr& s) { return SafePart(s); }
+static u64 Ft(const FILETIME& f) { return ((u64)f.dwHighDateTime << 32) | f.dwLowDateTime; }
+static bool FolderIs(const wstr& d, const wchar_t* n) { size_t s = d.find_last_of(L'\\'); return s != wstr::npos && d.compare(s + 1, wstr::npos, n) == 0; }
+bool ListNames(const Options& o, bool dirs, std::vector<NameFile>& out, DirNames& all, ListReport& rep, Progress& p) {
+    p.stage = 1; p.done = 0; p.total = 0; std::unordered_map<wstr, int> rootAt; std::unordered_set<wstr> read;
+    if (!o.files.empty()) {  // 고른 파일만. 이름이 겹치는지 보려고 그 폴더의 이름은 모두 읽음
+        for (auto& f : o.files) { if (p.cancel) return false; size_t s = f.find_last_of(L'\\'); if (s == wstr::npos) continue; NameFile x; x.dir = f.substr(0, s); if (x.dir.size() == 2) x.dir += L'\\'; x.name = f.substr(s + 1); WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(LongPath(f).c_str(), &fd); if (h == INVALID_HANDLE_VALUE || OddPart(x.name)) { WIN32_FILE_ATTRIBUTE_DATA a; if (h != INVALID_HANDLE_VALUE) FindClose(h); if (!GetFileAttributesExW(LongPath(f).c_str(), GetFileExInfoStandard, &a)) { rep.errors.push_back(f); continue; } fd.dwFileAttributes = a.dwFileAttributes; fd.nFileSizeHigh = a.nFileSizeHigh; fd.nFileSizeLow = a.nFileSizeLow; fd.ftLastWriteTime = a.ftLastWriteTime; fd.ftCreationTime = a.ftCreationTime; } else { FindClose(h); x.name = fd.cFileName; }
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue; x.size = ((u64)fd.nFileSizeHigh << 32) | fd.nFileSizeLow; x.mtime = Ft(fd.ftLastWriteTime); x.ctime = Ft(fd.ftCreationTime); x.cat = CatOf(ExtOf(x.name)); out.push_back(x); ++p.done;
+            if (read.insert(Lower(x.dir)).second) { auto& q = all[Lower(x.dir)]; h = FindFirstFileExW((LongPath(x.dir + (x.dir.back() == L'\\' ? L"" : L"\\")) + L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH); if (h != INVALID_HANDLE_VALUE) { do q.insert(Lower(fd.cFileName)); while (FindNextFileW(h, &fd)); FindClose(h); } } }
+        return !p.cancel;
+    }
+    for (size_t i = 0; i < o.roots.size(); ++i) { wstr l = Lower(o.roots[i].path); while (l.size() > 3 && l.back() == L'\\') l.pop_back(); if (!rootAt.count(l)) rootAt[l] = (int)i; } wstr quar = Lower(o.quarantine);
+    wstr app; { wchar_t b[32768]; DWORD n = GetModuleFileNameW(nullptr, b, 32768); app = Lower(wstr(b, n)); app = app.substr(0, app.find_last_of(L'\\')); } std::vector<wstr> hold{app, Lower(o.dataDir), quar}; for (auto& r : rootAt) hold.push_back(r.first);  // 이 폴더들과 그 윗폴더는 이름이 바뀌면 안 됨
+    auto held = [&](const wstr& low) { for (auto& h : hold) if (!h.empty() && Under(h, low)) return true; return false; };
+    for (size_t ri = 0; ri < o.roots.size(); ++ri) {
+        wstr top = o.roots[ri].path; while (top.size() > 3 && top.back() == L'\\') top.pop_back(); if (o.roots[ri].kind == ROOT_SKIP || rootAt[Lower(top)] != (int)ri) continue; bool prot = o.roots[ri].kind == ROOT_PROTECT; std::vector<wstr> st{top};
+        while (!st.empty()) {
+            if (p.cancel) return false; wstr d = st.back(); st.pop_back(); WIN32_FIND_DATAW fd; wstr base = d.back() == L'\\' ? d : d + L"\\"; HANDLE h = FindFirstFileExW((LongPath(base) + L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH); if (h == INVALID_HANDLE_VALUE) { if (GetLastError() != ERROR_FILE_NOT_FOUND) rep.errors.push_back(d); continue; }
+            auto& names = all[Lower(d)];
+            do {
+                wstr n = fd.cFileName, full = base + n; if (n == L"." || n == L"..") continue; names.insert(Lower(n)); DWORD at = fd.dwFileAttributes; bool linked = (at & FILE_ATTRIBUTE_REPARSE_POINT) && (fd.dwReserved0 & 0x20000000);
+                if (!o.skipName.empty()) { wstr z; if (NameRule(o.skipName, n, false, z)) continue; }
+                NameFile x; x.dir = d; x.name = n; x.mtime = Ft(fd.ftLastWriteTime); x.ctime = Ft(fd.ftCreationTime); x.root = (int)ri;
+                if (at & FILE_ATTRIBUTE_DIRECTORY) {
+                    wstr low = Lower(full), ln = Lower(n); if (rootAt.count(low)) continue; bool no = linked || (!quar.empty() && low == quar) || IsRecoverName(n) || ln == L"$recycle.bin" || ln == L"system volume information" || (o.skipProgram && (SkipDirName(ln) || ThumbDir(ln) || (at & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)))) || !SafeFolderProblem(full).empty(); if (no) continue;
+                    if (dirs) { ++p.done; if (prot) ++rep.prot; else if (!held(low)) { x.isDir = true; out.push_back(x); } } if (o.sub) st.push_back(full); continue;
+                }
+                if (dirs || linked || (at & FILE_ATTRIBUTE_SYSTEM) || (at & FILE_ATTRIBUTE_HIDDEN) || n == L".DS_Store" || n.compare(0, 2, L"._") == 0 || ((Lower(d) == app || Lower(d) == Lower(o.dataDir)) && (Lower(n).compare(0, 18, L"yamoonfilecleaner.") == 0 || Lower(n).compare(0, 18, L"yamoonfilecleaner_") == 0)) || FolderIs(d, L"되돌리기 기록")) continue; ++p.done;
+                x.size = ((u64)fd.nFileSizeHigh << 32) | fd.nFileSizeLow; x.cat = CatOf(ExtOf(n)); if (!o.cats[x.cat]) continue; if (prot) { ++rep.prot; continue; } out.push_back(x);
+            } while (FindNextFileW(h, &fd)); FindClose(h);
+        }
+    } return !p.cancel;
+}
+static wstr TypeOf(const unsigned char* b, size_t n, const wstr& now) {  // 첫머리를 보고 알아낸 확장자. 모르거나 지금 확장자도 맞으면 지금 것
+    auto is = [&](size_t at, const char* s, size_t k) { return n >= at + k && !memcmp(b + at, s, k); }; wstr t; const wchar_t* ok = L"";
+    if (is(0, "\xFF\xD8\xFF", 3)) t = L"jpg", ok = L" jpg jpeg jpe jfif "; else if (is(0, "\x89PNG", 4)) t = L"png", ok = L" png apng "; else if (is(0, "GIF8", 4)) t = L"gif"; else if (is(0, "RIFF", 4) && is(8, "WEBP", 4)) t = L"webp"; else if (is(0, "RIFF", 4) && is(8, "WAVE", 4)) t = L"wav"; else if (is(0, "RIFF", 4) && is(8, "AVI ", 4)) t = L"avi"; else if (is(0, "%PDF", 4)) t = L"pdf", ok = L" pdf ai "; else if (is(0, "Rar!", 4)) t = L"rar", ok = L" rar cbr "; else if (is(0, "7z\xBC\xAF", 4)) t = L"7z", ok = L" 7z cb7 "; else if (is(0, "ID3", 3)) t = L"mp3"; else if (is(0, "fLaC", 4)) t = L"flac"; else if (is(0, "OggS", 4)) t = L"ogg", ok = L" ogg opus oga ogv "; else if (is(4, "ftypavif", 8)) t = L"avif"; else if (is(4, "ftyphe", 6) || is(4, "ftypmif1", 8)) t = L"heic", ok = L" heic heif avif "; else if (is(4, "ftypqt", 6)) t = L"mov"; else if (is(4, "ftyp", 4)) t = L"mp4", ok = L" mp4 m4a m4v m4b mov 3gp 3g2 cr3 "; else if (is(0, "\x1A\x45\xDF\xA3", 4)) t = L"mkv", ok = L" mkv webm mka "; 
+    else if (is(0, "PK\3\4", 4)) t = is(30, "mimetypeapplication/epub", 24) ? L"epub" : L"zip", ok = L" zip cbz docx xlsx pptx hwpx epub apk jar odt ods odp xpi safetensors whl kmz ";
+    return t.empty() || Lower(now) == t || InList(Lower(now), ok) ? wstr() : t;
+}
+static SYSTEMTIME ShotOf(const wstr& path) {  // JPEG·PNG·WEBP 안의 EXIF. 없으면 윈도우가 아는 값(HEIC·영상)
+    SYSTEMTIME t = {}; File f(path, false); if (!f.ok()) return t; std::string b(256 << 10, 0); b.resize(f.read(&b[0], b.size())); for (size_t i = 0; (i = b.find(std::string("Exif\0\0", 6), i)) != std::string::npos; i += 6) { char s[24] = {}; ShotTime(b.substr(i, 128 << 10), s); int v[6]; if (s[0] && sscanf(s, "%d:%d:%d %d:%d:%d", v, v + 1, v + 2, v + 3, v + 4, v + 5) == 6 && v[0] > 1900 && v[1] >= 1 && v[1] <= 12 && v[2] >= 1 && v[2] <= 31) { t.wYear = (WORD)v[0]; t.wMonth = (WORD)v[1]; t.wDay = (WORD)v[2]; t.wHour = (WORD)v[3]; t.wMinute = (WORD)v[4]; t.wSecond = (WORD)v[5]; return t; } } return t;
+}
+void LoadMeta(std::vector<NameFile>& f, int need, Progress& p) {
+    static const GUID gPhoto = {0x14B81DA1, 0x0135, 0x4D31, {0x96, 0xD9, 0x6C, 0xBF, 0xC9, 0x67, 0x1A, 0x99}}, gMedia = {0x2E4B640D, 0x5019, 0x46D8, {0x88, 0x81, 0x55, 0x41, 0x4C, 0xC5, 0xCA, 0xA0}}, gMusic = {0x56A3372E, 0xCE9C, 0x11D2, {0x9F, 0x0E, 0x00, 0x60, 0x97, 0xC6, 0x86, 0xF6}}, gSum = {0xF29F85E0, 0x4FF9, 0x1068, {0xAB, 0x91, 0x08, 0x00, 0x2B, 0x27, 0xB3, 0xD9}}, gImg = {0x6444048F, 0x4C8B, 0x11D1, {0x8B, 0x70, 0x08, 0x00, 0x36, 0xB1, 0x1A, 0x03}}, gVid = {0x64440491, 0x4C8B, 0x11D1, {0x8B, 0x70, 0x08, 0x00, 0x36, 0xB1, 0x1A, 0x03}};
+    p.stage = 12; p.total = f.size(); p.done = 0; IWICImagingFactory* wic = nullptr; if (need & META_SIZE) CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, (void**)&wic);
+    for (auto& x : f) {
+        if (p.cancel) break; ++p.done; if (x.isDir) continue; auto m = std::make_shared<NameMeta>(); wstr path = x.path(); if (need & META_EXT) { unsigned char b[64]; File h(path, false); if (h.ok()) { size_t n = h.read(b, 64), d = x.name.find_last_of(L'.'); m->ext = TypeOf(b, n, d == wstr::npos ? L"" : x.name.substr(d + 1)); } }
+        if ((need & META_SHOT) && x.cat == C_IMG) m->shot = ShotOf(path);
+        if ((need & META_SIZE) && x.cat == C_IMG && wic) { IWICBitmapDecoder* d = nullptr; IWICBitmapFrameDecode* fr = nullptr; UINT w = 0, h = 0; if (SUCCEEDED(wic->CreateDecoderFromFilename(IoPath(path).c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &d)) && SUCCEEDED(d->GetFrame(0, &fr)) && SUCCEEDED(fr->GetSize(&w, &h))) { m->w = (int)w; m->h = (int)h; } if (fr) fr->Release(); if (d) d->Release(); }
+        bool ask = ((need & META_SHOT) && !m->shot.wYear && (x.cat == C_IMG || x.cat == C_MEDIA)) || ((need & META_SIZE) && x.cat == C_MEDIA) || ((need & META_MUSIC) && x.cat == C_MEDIA) || ((need & META_CAM) && (x.cat == C_IMG || x.cat == C_MEDIA)); IPropertyStore* s = nullptr;
+        if (ask && SUCCEEDED(SHGetPropertyStoreFromParsingName(IoPath(path).c_str(), nullptr, GPS_DEFAULT, IID_IPropertyStore, (void**)&s)) && s) {
+            auto str = [&](const GUID& g, DWORD id) { PROPERTYKEY k = {g, id}; PROPVARIANT v; PropVariantInit(&v); wstr r; if (SUCCEEDED(s->GetValue(k, &v))) { if (v.vt == VT_LPWSTR && v.pwszVal) r = v.pwszVal; else if (v.vt == (VT_VECTOR | VT_LPWSTR)) for (ULONG i = 0; i < v.calpwstr.cElems; ++i) r += (i ? L", " : L"") + wstr(v.calpwstr.pElems[i]); } PropVariantClear(&v); return r; };
+            auto num = [&](const GUID& g, DWORD id) { PROPERTYKEY k = {g, id}; PROPVARIANT v; PropVariantInit(&v); int r = 0; if (SUCCEEDED(s->GetValue(k, &v)) && v.vt == VT_UI4) r = (int)v.ulVal; PropVariantClear(&v); return r; };
+            auto day = [&](const GUID& g, DWORD id) { PROPERTYKEY k = {g, id}; PROPVARIANT v; PropVariantInit(&v); SYSTEMTIME u, r = {}; if (SUCCEEDED(s->GetValue(k, &v)) && v.vt == VT_FILETIME && FileTimeToSystemTime(&v.filetime, &u)) SystemTimeToTzSpecificLocalTime(nullptr, &u, &r); PropVariantClear(&v); return r; };
+            if ((need & META_SHOT) && !m->shot.wYear) { m->shot = day(gPhoto, 36867); if (!m->shot.wYear) m->shot = day(gMedia, 100); }
+            if ((need & META_SIZE) && !m->w) { m->w = num(gImg, 3); m->h = num(gImg, 4); if (!m->w) { m->w = num(gVid, 3); m->h = num(gVid, 4); } } if (need & META_CAM) { m->camera = str(gPhoto, 272); if (m->camera.empty()) m->camera = str(gPhoto, 271); } if (need & META_MUSIC) { m->artist = str(gMusic, 2); m->title = str(gSum, 2); m->album = str(gMusic, 4); m->track = num(gMusic, 7); } s->Release();
+        } x.meta = m;
+    } if (wic) wic->Release();
+}
+
+// ---------------------------------------------------------------- 이름 변경·이동·복사 실행과 되돌리기
+// 기록 한 줄: 원래 경로, 새 경로, 크기, 날짜, 폴더인가, 두 디스크 번호. 시작하기 전에 할 일을 모두 적어 두고, 끝나면 실제로 한 것만 남김
+static const char kOpsHead[] = "\xEF\xBB\xBF#야문 파일 정리기 작업 기록 1\t";
+static std::string Esc(const wstr& s) { wstr o; wchar_t b[8]; for (wchar_t c : s) { if (c < 32 || c == L'"') { swprintf(b, 8, L"\"%02x", (unsigned)c); o += b; } else o += c; } return U8(o); }
+static wstr UnEsc(const std::string& s) { wstr w = FromU8(s), o; for (size_t i = 0; i < w.size(); ++i) { if (w[i] == L'"' && i + 2 < w.size()) { o += (wchar_t)wcstol(w.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else o += w[i]; } return o; }
+static bool WriteOps(const wstr& file, int kind, const std::vector<FileOp>& v) {
+    std::string b = kOpsHead + std::to_string(kind) + "\r\n"; std::unordered_map<wchar_t, u32> vol; auto V = [&](const wstr& p) { auto i = vol.find(p[0]); return i != vol.end() ? i->second : vol[p[0]] = VolSerial(p); };
+    for (auto& x : v) b += Esc(x.from) + "\t" + Esc(x.to) + "\t" + std::to_string(x.size) + "\t" + std::to_string(x.mtime) + "\t" + (x.dir ? "1" : "0") + "\t" + std::to_string(V(x.from)) + "\t" + std::to_string(V(x.to)) + "\r\n";
+    wstr t = file + L".tmp"; HANDLE h = CreateFileW(LongPath(t).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return false; bool ok = true; for (size_t i = 0; ok && i < b.size();) { DWORD w = 0; ok = WriteFile(h, b.data() + i, (DWORD)std::min<size_t>(b.size() - i, 1 << 20), &w, nullptr) && w; i += w; } ok = ok && FlushFileBuffers(h); CloseHandle(h);
+    if (ok) ok = MoveFileExW(LongPath(t).c_str(), LongPath(file).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH); if (!ok) DeleteFileW(LongPath(t).c_str()); return ok;
+}
+static std::vector<FileOp> ReadOps(const wstr& file, int& kind) {
+    std::vector<FileOp> v; kind = -1; u64 s, m; std::string b; if (!Stat(file, s, m) || !LoadAll(file, s, b)) return v; size_t hn = strlen(kOpsHead); if (b.compare(0, hn, kOpsHead)) return v; kind = atoi(b.c_str() + hn); size_t i = b.find("\r\n"); if (i == std::string::npos) return v; i += 2;
+    while (i < b.size()) { size_t e = b.find("\r\n", i); if (e == std::string::npos) break; std::vector<std::string> c; size_t a = i; while (a <= e) { size_t t = b.find('\t', a); if (t == std::string::npos || t > e) t = e; c.push_back(b.substr(a, t - a)); a = t + 1; } i = e + 2; if (c.size() != 7) continue;
+        FileOp x; x.from = UnEsc(c[0]); x.to = UnEsc(c[1]); x.size = strtoull(c[2].c_str(), nullptr, 10); x.mtime = strtoull(c[3].c_str(), nullptr, 10); x.dir = c[4] == "1"; x.vf = (u32)strtoul(c[5].c_str(), nullptr, 10); x.vt = (u32)strtoul(c[6].c_str(), nullptr, 10); if (x.from.size() > 3 && x.to.size() > 3) v.push_back(x); } return v;
+}
+static bool IsDirPath(const wstr& p) { DWORD a = GetFileAttributesW(LongPath(p).c_str()); return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY); }
+static bool SameFile(const FileOp& x, const wstr& at) {  // 그 자리에 있는 것이 우리가 다룬 그 파일인가
+    if (x.dir) return IsDirPath(at); u64 s, m; if (!Stat(at, s, m) || s != x.size) return false; u64 d = m > x.mtime ? m - x.mtime : x.mtime - m; const u64 sec = 10000000ull; if (d <= 2 * sec) return true; u64 r = d % (3600 * sec); return d <= 3602 * sec && (r <= 2 * sec || r >= 3598 * sec);  // FAT 디스크는 2초 단위, 여름 시간에 한 시간 차이
+}
+static size_t Depth(const wstr& p) { return (size_t)std::count(p.begin(), p.end(), L'\\'); }
+static wstr FreeName(const wstr& p, const wchar_t* tag) {  // 덮어쓰지 않도록 빈 이름을 찾음
+    if (!Exists(p)) return p; size_t s = p.find_last_of(L'\\'), d = p.find_last_of(L'.'); if (d == wstr::npos || d <= s + 1) d = p.size(); wstr h = p.substr(0, d), e = p.substr(d), t; for (int k = tag[0] ? 1 : 2;; ++k) { t = h + L" (" + tag + (tag[0] && k == 1 ? L"" : (tag[0] ? L" " : L"") + std::to_wstring(k)) + L")" + e; if (!Exists(t)) return t; }
+}
+// 옮길 일들을 서로 부딪히지 않게 함. 새 이름이 아직 다른 파일의 이름이면(맞바꾸기 등) 임시 이름을 거침
+static wstr TempOf(const wstr& p, size_t i) { return p.substr(0, p.find_last_of(L'\\') + 1) + L"~야문임시" + std::to_wstring(i) + L".tmp"; }
+static std::vector<char> Crossed(const std::vector<FileOp>& v) { std::unordered_map<wstr, size_t> src; for (size_t i = 0; i < v.size(); ++i) src[Lower(v[i].from)] = i; std::vector<char> c(v.size(), 0); for (size_t i = 0; i < v.size(); ++i) { auto a = src.find(Lower(v[i].to)); if (a != src.end()) c[i] = 1; } return c; }  // 대소문자만 바꾸는 것도 임시 이름을 거침 (그대로 무시하는 디스크·공유 폴더가 있음)
+static void Carry(std::vector<FileOp>& v, bool undo, std::vector<char>& ok, MoveReport& rep, Progress& p) {
+    ok.assign(v.size(), 0); bool quick = p.stage == 9; std::vector<char> cross = Crossed(v); std::map<long long, std::vector<size_t>> lv; for (size_t i = 0; i < v.size(); ++i) lv[v[i].dir ? (undo ? 1 : -1) * (long long)Depth(v[i].from) : (undo ? 1000000 : -1000000)].push_back(i);  // 폴더는 깊은 것부터 바꾸고, 되돌릴 때는 얕은 것부터
+    u64 seen = 0; auto fail = [&](size_t i, DWORD e) { ++rep.failed; rep.errors.push_back(v[i].from + L" - " + ErrText(e)); };
+    for (auto& l : lv) {
+        std::unordered_map<size_t, wstr> tmp; std::vector<size_t> late;
+        for (size_t i : l.second) if (cross[i] && !p.cancel) { wstr t = TempOf(v[i].from, i); for (int k = 0; Exists(t); ++k) t = TempOf(v[i].from, i + 1000000 * (size_t)(k + 1)); if (DWORD e = MoveOne(v[i].from, t, p, quick)) { fail(i, e); continue; } tmp[i] = t; late.push_back(i); }
+        auto go = [&](size_t i, const wstr& at) {
+            p.done = p.total > v.size() ? seen : p.done.load(); seen += v[i].size; wstr to = v[i].to; size_t s = to.find_last_of(L'\\'); DWORD e = 0; if (!MakeDirs(to.substr(0, s))) e = ERROR_PATH_NOT_FOUND;
+            if (!e && Exists(to) && Lower(to) != Lower(at)) { if (undo) { to = FreeName(to, L"되돌림"); rep.errors.push_back(v[i].to + L" - 같은 이름이 있어 '" + to.substr(s + 1) + L"'(으)로 되돌림"); } else e = ERROR_ALREADY_EXISTS; }
+            if (!e) e = MoveOne(at, to, p, quick); if (e) { if (at != v[i].from) { wstr b = FreeName(v[i].from, L"되돌림"); if (MoveOne(at, b, p)) b = at; if (b != v[i].from) { rep.errors.push_back(v[i].from + L" - 지금 이름: " + b.substr(b.find_last_of(L'\\') + 1)); FileOp& x = v[i]; x.to = b; ok[i] = 2; } } if (!p.cancel) fail(i, e); return; }
+            v[i].to = to; ok[i] = 1; ++rep.moved; rep.bytes += v[i].size; if (p.total == v.size()) ++p.done; };
+        for (size_t i : l.second) if (!cross[i]) { if (p.cancel) break; go(i, v[i].from); }
+        // 임시 이름으로 둔 것은 멈추라고 해도 끝까지 마침. 내가 갈 자리를 비워 줄 파일부터 먼저 옮겨, 앞에서 막히면 뒤의 것도 제자리로 돌아오게 함
+        std::unordered_map<wstr, size_t> from; for (size_t i : late) from[Lower(v[i].from)] = i; std::unordered_set<size_t> did; for (size_t s0 : late) { std::vector<size_t> ch; for (size_t i = s0; did.insert(i).second;) { ch.push_back(i); auto a = from.find(Lower(v[i].to)); if (a == from.end()) break; i = a->second; } while (!ch.empty()) { go(ch.back(), tmp[ch.back()]); ch.pop_back(); } }
+    }
+}
+wstr OpsName(int kind) { return kind == OPS_RENAME ? L"이름 변경" : kind == OPS_MOVE ? L"폴더 이동" : L"복사"; }
+void RunOps(std::vector<FileOp>& all, int kind, const wstr& logDir, MoveReport& rep, Progress& p) {
+    p.stage = kind == OPS_RENAME ? 9 : kind == OPS_MOVE ? 10 : 11; p.done = 0; std::vector<FileOp> v; u64 tot = 0; for (auto& x : all) { if (x.from == x.to) continue; if (!SameFile(x, x.from)) { ++rep.skipped; rep.staleItems.push_back(x.idx); rep.errors.push_back(x.from + L" - 목록을 만든 뒤 바뀌었거나 없어져 건너뜀"); continue; } tot += x.size; v.push_back(x); }
+    if (v.empty()) return; p.total = kind == OPS_RENAME ? v.size() : std::max<u64>(tot, v.size() + 1);
+    if (kind == OPS_COPY) {
+        u64 seen = 0; for (auto& x : v) { if (p.cancel) break; p.done = seen; seen += x.size; size_t s = x.to.find_last_of(L'\\'); if (!MakeDirs(x.to.substr(0, s))) { ++rep.failed; rep.errors.push_back(x.to + L" - 폴더를 만들 수 없음"); continue; } x.to = FreeName(x.to, L""); CopyCtx c = {&p, p.done}; BOOL stop = FALSE;
+            if (!CopyFileExW(LongPath(x.from).c_str(), LongPath(x.to).c_str(), OnCopy, &c, &stop, COPY_FILE_FAIL_IF_EXISTS)) { DWORD e = GetLastError(); if (e != ERROR_FILE_EXISTS && e != ERROR_ALREADY_EXISTS) DeleteFileW(LongPath(x.to).c_str()); if (p.cancel) break; ++rep.failed; rep.errors.push_back(x.from + L" - " + ErrText(e)); continue; }
+            ++rep.moved; rep.bytes += x.size; rep.movedItems.push_back(x.idx); rep.pairs.push_back(x); } return;
+    }
+    SYSTEMTIME t; GetLocalTime(&t); wchar_t b[64]; swprintf(b, 64, L"%04d-%02d-%02d %02d시%02d분%02d초", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); wstr log = logDir + L"\\" + b + L" " + OpsName(kind); for (int k = 2; Exists(log + (k > 2 ? L" " + std::to_wstring(k - 1) : L"") + L".tsv"); ++k) if (!Exists(log + L" " + std::to_wstring(k) + L".tsv")) { log += L" " + std::to_wstring(k); break; } log += L".tsv";
+    std::vector<FileOp> plan; { auto c = Crossed(v); for (size_t i = 0; i < v.size(); ++i) if (c[i]) { FileOp x = v[i]; x.to = TempOf(x.from, i); plan.push_back(x); } } plan.insert(plan.end(), v.begin(), v.end());
+    if (!MakeDirs(logDir) || !WriteOps(log, kind, plan)) { rep.failed = (int)v.size(); rep.errors.push_back(L"되돌리기 기록을 쓸 수 없어 아무것도 바꾸지 않았습니다: " + logDir); return; }
+    std::vector<char> ok; std::vector<FileOp> want = v; Carry(v, false, ok, rep, p); std::vector<FileOp> did; for (size_t i = 0; i < v.size(); ++i) if (ok[i]) { did.push_back(v[i]); rep.pairs.push_back(v[i]); if (ok[i] == 1) rep.movedItems.push_back(v[i].idx); }
+    if (did.empty()) DeleteFileW(LongPath(log).c_str()); else WriteOps(log, kind, did); rep.session = log;
+}
+static u32 SerialOf(const wstr& p) { static std::mutex mu; static std::unordered_map<wchar_t, std::pair<DWORD, u32>> m; if (p.size() < 3 || p[1] != L':') return 0; std::lock_guard<std::mutex> l(mu); wchar_t d = towupper(p[0]); DWORD t = GetTickCount(); auto i = m.find(d); if (i != m.end() && t - i->second.first < 3000) return i->second.second; u32 s = VolSerial(p); m[d] = {t, s}; return s; }  // 파일마다 묻지 않게 잠시 기억
+static void Remap(wstr& p, u32 vs) { if (!vs || p.size() < 3 || p[1] != L':' || SerialOf(p) == vs) return; DWORD m = GetLogicalDrives(); for (wchar_t k = L'A'; k <= L'Z'; ++k) if ((m >> (k - L'A') & 1) && SerialOf(wstr(1, k) + L":\\") == vs) { p[0] = k; return; } }  // USB는 꽂을 때마다 글자가 바뀔 수 있음
+std::vector<Session> ListOps(const wstr& logDir) {
+    std::vector<wstr> f; WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(LongPath(logDir + L"\\*.tsv").c_str(), &fd); if (h != INVALID_HANDLE_VALUE) { do f.push_back(fd.cFileName); while (FindNextFileW(h, &fd)); FindClose(h); } std::sort(f.rbegin(), f.rend()); if (f.size() > 20) f.resize(20); std::vector<Session> v;
+    for (auto& n : f) { Session s; s.dir = logDir + L"\\" + n; int kind; auto o = ReadOps(s.dir, kind); if (kind < 0) continue; s.kind = kind; size_t m = n.find(L"분"); s.label = m == wstr::npos ? n : n.substr(0, m + 1); bool dirs = false; for (auto& x : o) dirs |= x.dir; size_t step = o.size() > 1000 ? o.size() / 500 : 1, seen = 0, hit = 0; if (step > 1) { for (size_t i = 0; i < o.size(); i += step) { FileOp& x = o[i]; Remap(x.to, x.vt); ++seen; hit += dirs || SameFile(x, x.to); } if (hit * 10 >= seen * 9) { s.count = (int)o.size(); for (auto& x : o) s.bytes += x.size; v.push_back(s); continue; } }  // 아주 많으면 일부만 확인해 메뉴가 바로 뜨게 함
+        for (auto& x : o) { Remap(x.to, x.vt); if (dirs || SameFile(x, x.to)) { ++s.count; s.bytes += x.size; } } if (s.count) v.push_back(s); } return v;
+}
+void UndoOps(const wstr& log, MoveReport& rep, Progress& p) {
+    int kind; auto o = ReadOps(log, kind); p.stage = kind == OPS_RENAME ? 9 : 10; std::vector<FileOp> v; bool dirs = false; for (auto& x : o) dirs |= x.dir; u64 tot = 0;
+    for (auto& x : o) { Remap(x.to, x.vt); Remap(x.from, x.vf); if (!dirs && !SameFile(x, x.to)) continue; FileOp q = x; std::swap(q.from, q.to); tot += q.size; v.push_back(q); }
+    p.total = kind == OPS_RENAME ? v.size() : std::max<u64>(tot, v.size() + 1); if (v.empty()) return; std::vector<char> ok; Carry(v, true, ok, rep, p); for (size_t i = 0; i < v.size(); ++i) if (ok[i]) rep.pairs.push_back(v[i]); if (!rep.failed && !p.cancel) DeleteFileW(LongPath(log).c_str());
+}
+void Relink(Result& r, const std::vector<FileOp>& pairs) {  // 밖에서 바뀐 경로를 검사 결과에도 반영
+    std::unordered_map<wstr, const FileOp*> m; std::vector<const FileOp*> ds; for (auto& x : pairs) if (x.dir) ds.push_back(&x); else m[Lower(x.from)] = &x; if (m.empty() && ds.empty()) return;
+    auto fix = [&](wstr& p) { bool hit = false; auto a = m.find(Lower(p)); if (a != m.end()) { p = a->second->to; return true; } for (auto* d : ds) if (Under(Lower(p), Lower(d->from))) { p = d->to + p.substr(d->from.size()); hit = true; } return hit; };
+    std::unordered_map<u64, u64> mk; auto mark = [&](const Item& x) { return HashW(Lower(x.path), Mix(x.size) ^ x.mtime); };
+    for (auto& x : r.items) { u64 old = mark(x); wstr was = x.name(); if (fix(x.path)) { mk[old] = mark(x); wstr a = L" (" + was + L")", b = L" (" + x.name() + L")"; if (a != b && x.group >= 0 && x.group < (int)r.groups.size()) for (int k : r.groups[x.group].items) { wstr& n = r.items[k].note; size_t q = n.rfind(a); if (r.items[k].base == (int)(&x - &r.items[0]) && q != wstr::npos) n.replace(q, a.size(), b); } } for (auto& f : x.refs) fix(f.first); }
+    for (auto& g : r.groups) for (auto& d : g.dirs) fix(d);
+    for (auto& x : pairs) if (!x.dir) { u64 k = Mix(x.size) ^ x.mtime; mk.insert({HashW(Lower(x.from), k), HashW(Lower(x.to), k)}); } if (!mk.empty()) { for (auto& s : r.seen) { auto a = mk.find(s); if (a != mk.end()) s = a->second; } std::sort(r.seen.begin(), r.seen.end()); }
+}
+wstr FreePath(const wstr& p) { return FreeName(p, L""); }

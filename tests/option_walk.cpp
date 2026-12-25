@@ -1,0 +1,26 @@
+// 화면에 나오는 이름 변경 옵션을 Fields() 에서 그대로 꺼내, 값을 하나씩 바꿔 가며 결과를 적음 (눈으로 확인용)
+#define wWinMain AppMain
+#include "../src/main.cpp"
+#undef wWinMain
+static void P(const wstr& s) { int n = WideCharToMultiByte(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0, nullptr, nullptr); std::string o(n, 0); WideCharToMultiByte(CP_UTF8, 0, s.data(), (int)s.size(), &o[0], n, nullptr, nullptr); fwrite(o.data(), 1, o.size(), stdout); fputc('\n', stdout); }
+static std::vector<wstr> g_in;
+static wstr Run(const Step& s, int clash = 0) {
+    std::vector<NameFile> f; DirNames d; int i = 0; for (auto& n : g_in) { NameFile x; size_t p = n.find(L'\\'); x.dir = L"C:\\책\\" + (p == wstr::npos ? wstr(L"모음") : n.substr(0, p)); x.name = p == wstr::npos ? n : n.substr(p + 1); x.size = 5000000ull * ++i; x.mtime = x.ctime = 133799904000000000ull + 864000000000ull * i; auto m = std::make_shared<NameMeta>(); m->shot.wYear = 2025; m->shot.wMonth = 3; m->shot.wDay = (WORD)i; m->w = 1920; m->h = 1080; m->artist = L"가수"; m->title = L"곡"; m->album = L"앨범"; m->track = 7; m->camera = L"X100"; m->ext = L"png"; x.meta = m; f.push_back(x); d[LowerText(x.dir)].insert(LowerText(x.name)); }
+    MakeNames(f, {s}, d, clash); wstr r; for (auto& x : f) r += (r.empty() ? L"" : L" | ") + (x.st == NS_BAD ? L"(못 바꿈: " + x.msg + L")" : x.st == NS_SAME ? wstr(L"=") : x.out); return r;
+}
+int wmain() {
+    struct C { int op; wstr a, b; std::vector<wstr> in; }; std::vector<C> cs = {{OP_REPLACE, L"a*c", L"Z", {L"abc ABC a*c.txt"}}, {OP_REMOVE, L"나", L"라", {L"[A] (B) 가나다라 가나Ab12!漢かな {C} (1).txt"}}, {OP_INSERT, L"+", L"나", {L"가나다.txt"}}, {OP_SHIFT, L"나", L"_", {L"[A] 가나다 (B).txt"}}, {OP_CASE, L"", L"", {L"hello WORLD ＡＢ 萬 é.txt"}}, {OP_TIDY, L"", L"", {L"a_b.c  d.txt"}}, {OP_NUMBER, L"-", L"", {L"가.jpg", L"가.raw", L"딴\\나.jpg"}}, {OP_PAD, L"", L"", {L"3편 12화 007.txt"}}, {OP_EPISODE, L"-", L"", {L"[완결] 하늘 제1화~제9화.txt", L"바람 3권.txt"}}, {OP_DATE, L"YYYY.MM.DD", L"", {L"20261224 a.jpg", L"261224 b.jpg"}}, {OP_TEMPLATE, L"{찍은날} {번호:2}", L"", {L"가.jpg", L"가.raw", L"딴\\나.jpg"}}, {OP_SPLIT, L" - ", L"{2} - {1}", {L"작가 - 제목.txt"}}, {OP_LIST, L"둘.txt\t새 둘\r\n하나", L"", {L"둘.txt", L"셋.txt"}}, {OP_MATCH, L"srt", L"mkv", {L"영상 02.mkv", L"영상 01.mkv", L"b1.srt", L"b2.srt"}}, {OP_FIX, L"", L"", {L"\x1112\x1161 %EA%B0%80 &amp; \xBE\xDF\xB9\xAE.txt"}}, {OP_EXT, L"dat", L"", {L"a.JPG"}}, {OP_REGEX, L"([a-z])(\\d)", L"$2$1", {L"a1B2c3.txt"}}};
+    int cnt = 0; for (auto& c : cs) {
+        Step b = NewStep(c.op); b.t[0] = c.a; if (!c.b.empty() || c.op == OP_INSERT) b.t[1] = c.b; if (c.op == OP_LIST) b.t[0] = L"새 하나\r\n새 둘"; if (c.op == OP_FIX) { b.n[0] = b.n[1] = b.n[2] = b.n[3] = 0; } g_in = c.in; wstr in; for (auto& s : c.in) in += (in.empty() ? L"" : L" | ") + s; P(L"\n## " + wstr(kOpName[c.op]) + L"   원래: " + in); P(L"  처음 값: " + Run(b)); ++cnt;
+        std::map<wstr, char> done; std::vector<Step> todo{b}; std::vector<wstr> path{L""};
+        for (size_t q = 0; q < todo.size(); ++q) for (auto& f : Fields(todo[q])) {  // 고르기에 따라 새로 나오는 칸까지 따라감
+            if (f.k == FC) { for (int v = 0; v < (int)f.opt.size(); ++v) { wstr key = std::to_wstring(f.idx) + f.label + f.opt[v]; if (done[key]) continue; done[key] = 1; Step s = todo[q]; s.n[f.idx] = v; if (c.op == OP_REMOVE && f.idx == 0) { bool k = v == RM_FRONT || v == RM_BACK || v == RM_KEEP || v == RM_AT; s.n[1] = k ? 2 : 0; s.n[2] = v == RM_AT || v == RM_BEFORE || v == RM_AFTER || v == RM_BETWEEN; s.n[3] = 0; } if (c.op == OP_SHIFT) s.n[1] = 2; if (c.op == OP_INSERT) s.n[1] = 1; if (c.op == OP_LIST && v) s.t[0] = c.a; P(L"  " + path[q] + f.label + L" = " + f.opt[v] + L": " + Run(s)); ++cnt; if (path[q].empty()) { todo.push_back(s); path.push_back(L"[" + wstr(f.opt[v]) + L"] "); } } }
+            if (f.k == FK) { wstr key = L"K" + std::to_wstring(f.idx) + f.label; if (done[key]) continue; done[key] = 1; Step s = todo[q]; s.n[f.idx] = !s.n[f.idx]; P(L"  " + path[q] + f.label + (s.n[f.idx] ? L" 켬: " : L" 끔: ") + Run(s)); ++cnt; }
+            if (f.k == FN) { wstr key = L"N" + std::to_wstring(f.idx) + f.label; if (done[key]) continue; done[key] = 1; for (int v : {0, 1, 5}) { Step s = todo[q]; s.n[f.idx] = v; P(L"  " + path[q] + f.label + L" = " + std::to_wstring(v) + L": " + Run(s)); ++cnt; } }
+        }
+    }
+    P(L"\n## 범위·조건·겹침"); g_in = {L"abc.abc", L"완결 b.txt"}; Step s = NewStep(OP_REPLACE); s.t[0] = L"b"; s.t[1] = L"X"; for (int k = 0; k < 3; ++k) { s.scope = k; P(L"  범위 " + std::to_wstring(k) + L": " + Run(s)); ++cnt; } s.scope = 0; const wchar_t* ct[] = {L"", L"완결", L"완결", L"txt", L"8MB", L"2024-12-31"}; for (int k = 1; k <= 5; ++k) { s.condK = k; s.condT = ct[k]; P(L"  조건 " + std::to_wstring(k) + L" '" + ct[k] + L"': " + Run(s)); ++cnt; }
+    g_in = {L"a1.txt", L"a2.txt"}; Step t = NewStep(OP_TEMPLATE); t.t[0] = L"같음"; for (int k = 0; k < 3; ++k) { P(L"  겹치면 " + std::to_wstring(k) + L": " + Run(t, k)); ++cnt; }
+    P(L"\n## 넣을 값"); g_in = {L"첫말 끝말.jpg"}; for (auto k : {L"{번호:3}", L"{번호:3:10}", L"{이름}", L"{처음이름}", L"{폴더}", L"{윗폴더}", L"{찍은날}", L"{수정한날}", L"{만든날}", L"{오늘}", L"{수정한날:YYYYMMDD}", L"{수정한날:YYYY-MM-DD hhmmss}", L"{가로}x{세로}", L"{크기}", L"{가수}", L"{곡명}", L"{앨범}", L"{트랙}", L"{확장자}", L"{카메라}", L"{무작위:6}", L"{낱말:1}", L"{낱말:-1}", L"{전체}"}) { t.t[0] = k; P(L"  " + wstr(k) + L": " + Run(t)); ++cnt; }
+    P(L"\n모두 " + std::to_wstring(cnt) + L"가지"); return 0;
+}

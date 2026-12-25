@@ -58,7 +58,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: scan-cli
-          path: out/scan_cli.exe
+          path: |
+            out/scan_cli.exe
+            out/name_test.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -74,6 +76,11 @@ jobs:
           path: out
       - name: Find, move and undo on real Windows
         run: python tests/check_windows.py out/scan_cli.exe
+      - name: Rename, move, copy and undo on real Windows
+        shell: cmd
+        run: |
+          mkdir "%RUNNER_TEMP%\nt"
+          out\name_test.exe "%RUNNER_TEMP%\nt"
 
   release:
     needs: windows
