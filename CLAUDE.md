@@ -7,3 +7,4 @@
 - 버전: `src/main.cpp`의 kVersion, `src/app.rc` 네 곳, `dist/README.txt` 첫 줄, 설명서 제목, `.github/release-notes/v<버전>.md`.
 - 커밋은 GitHub API로 만들어 Verified로 표시되게 한다. README.md에는 버전별 변경을 쓰지 않는다.
 - 이름 변경 옵션을 고치면 `tests/option_walk.cpp`(모든 옵션 값의 결과를 표로)와 `tests/odd_names.cpp`(별난 이름)도 돌려 본다.
+- 빌드 번호(BUILD_NO)는 GitHub Actions 실행 번호로 `build.sh`가 넣는다. 릴리스 설명 맨 아래에도 같은 번호가 저절로 붙는다. 같은 버전을 교체하면 이 번호로 구분한다.

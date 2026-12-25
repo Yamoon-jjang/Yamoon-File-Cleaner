@@ -25,6 +25,7 @@ E={'검객전 1-170 (1).txt':('EXACT',1),'검객전 1-170.txt':('SAME',1),'받�
 for k,(rel,sel) in E.items(): T(k+' '+str(r.get(k)),k in r and r[k][0]==rel and r[k][1]==bool(sel))
 for k in ('빠진회차.txt','다른5.jpg','흰1.png','흰2.png','일부수정.png','깨진.jpg','모델 비슷.safetensors','암호.7z','암호.rar','빈1.txt','하드링크.safetensors','짧은1.txt'): T('묶이면 안 됨 '+k,k not in r)
 T('프로그램 폴더 아이콘은 자동 선택 안 함',r['icon.png'][0] in('KEEP','EXACT') and not any('icon.png' in l and '[x]' in l for l in o.split('\n')))
+os.makedirs('prog/모음집',exist_ok=True); os.makedirs('prog/소설',exist_ok=True); nv='\n'.join('제%d화\n'%i+'하늘 바람 검객 이야기 %d '%i*30 for i in range(1,20)); [open(q,'w').write(nv) for q in ('prog/모음집/받은 것.txt','prog/소설/하늘 1-19.txt')]; [open(q,'wb').write(b'icon'*600) for q in ('prog/모음집/ic.ico','prog/소설/ic.ico')]; open('prog/모음집/a.dll','wb').write(b'z'*3000); o2=run(Z+'prog'); T('dll 섞인 모음집의 소설은 고름',sum('[x]' in l and '.txt' in l for l in o2.split('\n'))==1); T('dll 섞인 폴더의 작은 부품은 안 고름',not any('[x]' in l and '모음집\\ic.ico' in l for l in o2.split('\n'))); shutil.rmtree('prog')
 T('dll 자동 선택 안 함',not any('lib.dll' in l and '[x]' in l for l in o.split('\n')))
 T('같은 파일이 두 경로로 보여도 옮기지 않음',not any('연결폴더' in l and '[x]' in l and 'safetensors' in l and '비슷' in l for l in o.split('\n')))
 os.remove('data/연결폴더')

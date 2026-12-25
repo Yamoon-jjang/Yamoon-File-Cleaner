@@ -41,6 +41,7 @@ jobs:
           if grep -aq 'UPX!' $EXE; then echo 'Packed executable is not allowed'; exit 1; fi
           VER=$(grep -oP 'kVersion\[\] = L"\K[^"]+' src/main.cpp)
           grep -q "사용 설명서" dist/README.txt && head -1 dist/README.txt | grep -q "$VER"
+          grep -q "BUILD_NO ${GITHUB_RUN_NUMBER}$" out/build_info.h && x86_64-w64-mingw32-windres $EXE -O rc -o /tmp/v.rc && grep -qi "FILEVERSION.*,${GITHUB_RUN_NUMBER}\b" /tmp/v.rc || { echo 'Build number missing'; exit 1; }
           sha256sum $EXE
       - name: Assemble portable folder
         run: |
@@ -102,6 +103,7 @@ jobs:
           set -e
           VER=$(grep -oP 'kVersion\[\] = L"\K[^"]+' src/main.cpp); TAG="v${VER}"; NOTES=".github/release-notes/${TAG}.md"; ZIP="Yamoon-File-Cleaner-${TAG}-Windows.zip"
           if [ ! -f "$NOTES" ]; then echo "NO_RELEASE_NOTES=$NOTES (skipped)"; exit 0; fi
+          printf '\n---\n**이 배포본의 빌드 번호: %s** (앱의 [⋯] → [정보]에서 같은 번호인지 확인하세요. 같은 버전이라도 번호가 작으면 이전 파일입니다.)\n' "$GITHUB_RUN_NUMBER" | cat "$NOTES" - > /tmp/notes.md; NOTES=/tmp/notes.md
           (cd pkg && python3 -c "import shutil,sys; shutil.make_archive('../r','zip','.')") && mv r.zip "$ZIP"
           if gh release view "$TAG" >/dev/null 2>&1; then
             git tag -f "$TAG" "$GITHUB_SHA" && git push -f origin "refs/tags/$TAG"
