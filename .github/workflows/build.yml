@@ -41,7 +41,7 @@ jobs:
           if grep -aq 'UPX!' $EXE; then echo 'Packed executable is not allowed'; exit 1; fi
           VER=$(grep -oP 'kVersion\[\] = L"\K[^"]+' src/main.cpp)
           grep -q "사용 설명서" dist/README.txt && head -1 dist/README.txt | grep -q "$VER"
-          grep -q "BUILD_NO ${GITHUB_RUN_NUMBER}$" out/build_info.h && x86_64-w64-mingw32-windres $EXE -O rc -o /tmp/v.rc && grep -qi "FILEVERSION.*,${GITHUB_RUN_NUMBER}\b" /tmp/v.rc || { echo 'Build number missing'; exit 1; }
+          grep -q "BUILD_NO ${GITHUB_RUN_NUMBER}$" out/build_info.h && x86_64-w64-mingw32-windres $EXE -O rc -o /tmp/v.rc && grep -qi "FILEVERSION.*, *${GITHUB_RUN_NUMBER}\b" /tmp/v.rc || { echo 'Build number missing'; exit 1; }
           sha256sum $EXE
       - name: Assemble portable folder
         run: |
