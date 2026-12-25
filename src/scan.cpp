@@ -1210,11 +1210,14 @@ struct Finder {
 
     // --- 8. 이름·회차만 겹치는 것
     void names() {
-        std::unordered_map<wstr, std::vector<int>> by; std::vector<NameInfo> ni(it.size());
-        std::vector<char> used(it.size(), 0); for (auto& x : it) if (x.base >= 0) used[x.base] = 1;
+        std::unordered_map<wstr, std::vector<int>> by; std::vector<NameInfo> ni(it.size()); struct Two { int i; Cat c; wstr a, b; }; std::vector<Two> two; std::unordered_set<wstr> whole;
+        std::vector<char> used(it.size(), 0); for (auto& x : it) if (x.base >= 0) used[x.base] = 1; auto slot = [&](Cat c, int i) { return std::to_wstring(c) + L"|" + std::to_wstring(it[i].text ? it[i].text->script : 0) + L"|" + ExtOf(it[i].path) + L"|"; };
         for (Cat c : {C_TEXT, C_ARC}) for (int i : reps(c)) {
             { wstr nm = StemOf(it[i].name()), z; NameRule(o.dropName, nm, true, z); ni[i] = ParseName(z + L".x"); } if (ni[i].key.size() < 2 || it[i].rel == R_UNPACKED) continue;
-            by[std::to_wstring(c) + L"|" + std::to_wstring(it[i].text ? it[i].text->script : 0) + L"|" + ExtOf(it[i].path) + L"|" + ni[i].key].push_back(i);
+            { wstr nm = StemOf(it[i].name()), z, a, b; NameRule(o.dropName, nm, true, z); if (NovelPair(z, a, b)) { two.push_back({i, c, ParseName(a + L".x").key, b.empty() ? wstr() : ParseName(b + L".x").key}); continue; } } whole.insert(ni[i].key); by[slot(c, i) + ni[i].key].push_back(i);
+        }
+        for (auto& t : two) {  // 작가-작품-1-44-완결-무협: 다른 파일의 작품 이름과 같은 조각을 작품으로 봄. 근거가 없으면 두 조각을 함께 씀
+            wstr k = ni[t.i].key; if (whole.count(k)) {} else if (t.b.empty()) k = t.a; else if (whole.count(t.a + t.b)) k = t.a + t.b; else if (whole.count(t.a) != whole.count(t.b)) k = whole.count(t.a) ? t.a : t.b; else k = std::min(t.a, t.b) + L"|" + std::max(t.a, t.b); if (k.size() >= 2) by[slot(t.c, t.i) + k].push_back(t.i);
         }
         for (auto& b : by) {
             auto& g = b.second; if (g.size() < 2 || g.size() > 200) continue;
@@ -1606,9 +1609,10 @@ void LoadMeta(std::vector<NameFile>& f, int need, Progress& p) {
 static const char kOpsHead[] = "\xEF\xBB\xBF#야문 파일 정리기 작업 기록 1\t";
 static std::string Esc(const wstr& s) { wstr o; wchar_t b[8]; for (wchar_t c : s) { if (c < 32 || c == L'"') { swprintf(b, 8, L"\"%02x", (unsigned)c); o += b; } else o += c; } return U8(o); }
 static wstr UnEsc(const std::string& s) { wstr w = FromU8(s), o; for (size_t i = 0; i < w.size(); ++i) { if (w[i] == L'"' && i + 2 < w.size()) { o += (wchar_t)wcstol(w.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else o += w[i]; } return o; }
-static bool WriteOps(const wstr& file, int kind, const std::vector<FileOp>& v) {
+static bool WriteOps(const wstr& file, int kind, const std::vector<FileOp>& v, const std::vector<wstr>& made = {}) {
     std::string b = kOpsHead + std::to_string(kind) + "\r\n"; std::unordered_map<wchar_t, u32> vol; auto V = [&](const wstr& p) { auto i = vol.find(p[0]); return i != vol.end() ? i->second : vol[p[0]] = VolSerial(p); };
     for (auto& x : v) b += Esc(x.from) + "\t" + Esc(x.to) + "\t" + std::to_string(x.size) + "\t" + std::to_string(x.mtime) + "\t" + (x.dir ? "1" : "0") + "\t" + std::to_string(V(x.from)) + "\t" + std::to_string(V(x.to)) + "\r\n";
+    for (auto& d : made) b += "D\t" + Esc(d) + "\t" + std::to_string(V(d)) + "\r\n";  // 새로 만든 폴더: 되돌린 뒤 비어 있으면 치움
     wstr t = file + L".tmp"; HANDLE h = CreateFileW(LongPath(t).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); if (h == INVALID_HANDLE_VALUE) return false; bool ok = true; for (size_t i = 0; ok && i < b.size();) { DWORD w = 0; ok = WriteFile(h, b.data() + i, (DWORD)std::min<size_t>(b.size() - i, 1 << 20), &w, nullptr) && w; i += w; } ok = ok && FlushFileBuffers(h); CloseHandle(h);
     if (ok) ok = MoveFileExW(LongPath(t).c_str(), LongPath(file).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH); if (!ok) DeleteFileW(LongPath(t).c_str()); return ok;
 }
@@ -1617,6 +1621,7 @@ static std::vector<FileOp> ReadOps(const wstr& file, int& kind) {
     while (i < b.size()) { size_t e = b.find("\r\n", i); if (e == std::string::npos) break; std::vector<std::string> c; size_t a = i; while (a <= e) { size_t t = b.find('\t', a); if (t == std::string::npos || t > e) t = e; c.push_back(b.substr(a, t - a)); a = t + 1; } i = e + 2; if (c.size() != 7) continue;
         FileOp x; x.from = UnEsc(c[0]); x.to = UnEsc(c[1]); x.size = strtoull(c[2].c_str(), nullptr, 10); x.mtime = strtoull(c[3].c_str(), nullptr, 10); x.dir = c[4] == "1"; x.vf = (u32)strtoul(c[5].c_str(), nullptr, 10); x.vt = (u32)strtoul(c[6].c_str(), nullptr, 10); if (x.from.size() > 3 && x.to.size() > 3) v.push_back(x); } return v;
 }
+static std::vector<std::pair<wstr, u32>> ReadMade(const wstr& file) { std::vector<std::pair<wstr, u32>> v; u64 s, m; std::string b; if (!Stat(file, s, m) || !LoadAll(file, s, b)) return v; for (size_t i = 0; (i = b.find("\r\nD\t", i)) != std::string::npos;) { i += 4; size_t e = b.find("\r\n", i), t = b.find('\t', i); if (e == std::string::npos || t == std::string::npos || t > e) break; v.push_back({UnEsc(b.substr(i, t - i)), (u32)strtoul(b.c_str() + t + 1, nullptr, 10)}); i = e; } return v; }
 static bool IsDirPath(const wstr& p) { DWORD a = GetFileAttributesW(LongPath(p).c_str()); return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY); }
 static bool SameFile(const FileOp& x, const wstr& at) {  // 그 자리에 있는 것이 우리가 다룬 그 파일인가
     if (x.dir) return IsDirPath(at); u64 s, m; if (!Stat(at, s, m) || s != x.size) return false; u64 d = m > x.mtime ? m - x.mtime : x.mtime - m; const u64 sec = 10000000ull; if (d <= 2 * sec) return true; u64 r = d % (3600 * sec); return d <= 3602 * sec && (r <= 2 * sec || r >= 3598 * sec);  // FAT 디스크는 2초 단위, 여름 시간에 한 시간 차이
@@ -1655,9 +1660,10 @@ void RunOps(std::vector<FileOp>& all, int kind, const wstr& logDir, MoveReport& 
     }
     SYSTEMTIME t; GetLocalTime(&t); wchar_t b[64]; swprintf(b, 64, L"%04d-%02d-%02d %02d시%02d분%02d초", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); wstr log = logDir + L"\\" + b + L" " + OpsName(kind); for (int k = 2; Exists(log + (k > 2 ? L" " + std::to_wstring(k - 1) : L"") + L".tsv"); ++k) if (!Exists(log + L" " + std::to_wstring(k) + L".tsv")) { log += L" " + std::to_wstring(k); break; } log += L".tsv";
     std::vector<FileOp> plan; { auto c = Crossed(v); for (size_t i = 0; i < v.size(); ++i) if (c[i]) { FileOp x = v[i]; x.to = TempOf(x.from, i); plan.push_back(x); } } plan.insert(plan.end(), v.begin(), v.end());
-    if (!MakeDirs(logDir) || !WriteOps(log, kind, plan)) { rep.failed = (int)v.size(); rep.errors.push_back(L"되돌리기 기록을 쓸 수 없어 아무것도 바꾸지 않았습니다: " + logDir); return; }
+    std::vector<wstr> made; if (kind == OPS_MOVE) { std::unordered_set<wstr> seen; for (auto& x : v) for (wstr d = x.to.substr(0, x.to.find_last_of(L'\\')); d.size() > 3 && seen.insert(Lower(d)).second && !Exists(d);) { made.push_back(d); size_t c = d.find_last_of(L'\\'); if (c == wstr::npos) break; d.resize(c); } }
+    if (!MakeDirs(logDir) || !WriteOps(log, kind, plan, made)) { rep.failed = (int)v.size(); rep.errors.push_back(L"되돌리기 기록을 쓸 수 없어 아무것도 바꾸지 않았습니다: " + logDir); return; }
     std::vector<char> ok; std::vector<FileOp> want = v; Carry(v, false, ok, rep, p); std::vector<FileOp> did; for (size_t i = 0; i < v.size(); ++i) if (ok[i]) { did.push_back(v[i]); rep.pairs.push_back(v[i]); if (ok[i] == 1) rep.movedItems.push_back(v[i].idx); }
-    if (did.empty()) DeleteFileW(LongPath(log).c_str()); else WriteOps(log, kind, did); rep.session = log;
+    if (did.empty()) DeleteFileW(LongPath(log).c_str()); else WriteOps(log, kind, did, made); rep.session = log;
 }
 static u32 SerialOf(const wstr& p) { static std::mutex mu; static std::unordered_map<wchar_t, std::pair<DWORD, u32>> m; if (p.size() < 3 || p[1] != L':') return 0; std::lock_guard<std::mutex> l(mu); wchar_t d = towupper(p[0]); DWORD t = GetTickCount(); auto i = m.find(d); if (i != m.end() && t - i->second.first < 3000) return i->second.second; u32 s = VolSerial(p); m[d] = {t, s}; return s; }  // 파일마다 묻지 않게 잠시 기억
 static void Remap(wstr& p, u32 vs) { if (!vs || p.size() < 3 || p[1] != L':' || SerialOf(p) == vs) return; DWORD m = GetLogicalDrives(); for (wchar_t k = L'A'; k <= L'Z'; ++k) if ((m >> (k - L'A') & 1) && SerialOf(wstr(1, k) + L":\\") == vs) { p[0] = k; return; } }  // USB는 꽂을 때마다 글자가 바뀔 수 있음
@@ -1667,9 +1673,9 @@ std::vector<Session> ListOps(const wstr& logDir) {
         for (auto& x : o) { Remap(x.to, x.vt); if (dirs || SameFile(x, x.to)) { ++s.count; s.bytes += x.size; } } if (s.count) v.push_back(s); } return v;
 }
 void UndoOps(const wstr& log, MoveReport& rep, Progress& p) {
-    int kind; auto o = ReadOps(log, kind); p.stage = kind == OPS_RENAME ? 9 : 10; std::vector<FileOp> v; bool dirs = false; for (auto& x : o) dirs |= x.dir; u64 tot = 0;
+    auto made = ReadMade(log); int kind; auto o = ReadOps(log, kind); p.stage = kind == OPS_RENAME ? 9 : 10; std::vector<FileOp> v; bool dirs = false; for (auto& x : o) dirs |= x.dir; u64 tot = 0;
     for (auto& x : o) { Remap(x.to, x.vt); Remap(x.from, x.vf); if (!dirs && !SameFile(x, x.to)) continue; FileOp q = x; std::swap(q.from, q.to); tot += q.size; v.push_back(q); }
-    p.total = kind == OPS_RENAME ? v.size() : std::max<u64>(tot, v.size() + 1); if (v.empty()) return; std::vector<char> ok; Carry(v, true, ok, rep, p); for (size_t i = 0; i < v.size(); ++i) if (ok[i]) rep.pairs.push_back(v[i]); if (!rep.failed && !p.cancel) DeleteFileW(LongPath(log).c_str());
+    p.total = kind == OPS_RENAME ? v.size() : std::max<u64>(tot, v.size() + 1); if (v.empty()) return; std::vector<char> ok; Carry(v, true, ok, rep, p); for (size_t i = 0; i < v.size(); ++i) if (ok[i]) rep.pairs.push_back(v[i]); std::sort(made.begin(), made.end(), [](const std::pair<wstr, u32>& a, const std::pair<wstr, u32>& b) { return Depth(a.first) > Depth(b.first); }); for (auto& d : made) { Remap(d.first, d.second); RemoveDirectoryW(LongPath(d.first).c_str()); } /* 비어 있을 때만 없어짐 */ if (!rep.failed && !p.cancel) DeleteFileW(LongPath(log).c_str());
 }
 void Relink(Result& r, const std::vector<FileOp>& pairs) {  // 밖에서 바뀐 경로를 검사 결과에도 반영
     std::unordered_map<wstr, const FileOp*> m; std::vector<const FileOp*> ds; for (auto& x : pairs) if (x.dir) ds.push_back(&x); else m[Lower(x.from)] = &x; if (m.empty() && ds.empty()) return;

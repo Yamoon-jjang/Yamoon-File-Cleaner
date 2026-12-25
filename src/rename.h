@@ -6,7 +6,7 @@
 #include <unordered_set>
 
 // 순서를 바꾸면 저장한 조합이 달라지므로 새 것은 끝에 더할 것
-enum Op { OP_REPLACE, OP_REMOVE, OP_INSERT, OP_SHIFT, OP_CASE, OP_TIDY, OP_NUMBER, OP_PAD, OP_EPISODE, OP_DATE, OP_TEMPLATE, OP_SPLIT, OP_LIST, OP_MATCH, OP_FIX, OP_EXT, OP_REGEX, OP_TAIL, OP_N };
+enum Op { OP_REPLACE, OP_REMOVE, OP_INSERT, OP_SHIFT, OP_CASE, OP_TIDY, OP_NUMBER, OP_PAD, OP_EPISODE, OP_DATE, OP_TEMPLATE, OP_SPLIT, OP_LIST, OP_MATCH, OP_FIX, OP_EXT, OP_REGEX, OP_TAIL, OP_NOVEL, OP_N };
 extern const wchar_t* const kOpName[OP_N];
 enum RemoveMode { RM_BRACKET, RM_TEXT, RM_COPY, RM_DIGIT, RM_SYMBOL, RM_FRONT, RM_BACK, RM_AT, RM_BEFORE, RM_AFTER, RM_BETWEEN, RM_HANGUL, RM_LATIN, RM_HAN, RM_KANA, RM_KEEP, RM_ALL, RM_ONLYNUM };
 enum CondKind { CK_NONE, CK_HAS, CK_NOT, CK_EXT, CK_SIZE, CK_DATE };
@@ -25,7 +25,7 @@ struct NameMeta { SYSTEMTIME shot = {}; int w = 0, h = 0, track = 0, epFrom = 0,
 enum NameState { NS_SAME, NS_OFF, NS_CHANGE, NS_NUMBER, NS_BAD };  // 그대로, 고르지 않음, 바뀜, 겹쳐서 번호를 붙임, 바꿀 수 없음
 struct NameFile {
     wstr dir, name; u64 size = 0, mtime = 0, ctime = 0; bool isDir = false, on = true; Cat cat = C_ETC; int root = 0;
-    std::shared_ptr<NameMeta> meta; bool hand = false; wstr handName;  // 목록에서 직접 고친 이름
+    std::shared_ptr<NameMeta> meta; bool hand = false; wstr who; wstr handName;  // 목록에서 직접 고친 이름. who: 형식 맞추기가 알아낸 작가
     wstr out, msg; int st = NS_SAME;
     wstr path() const { return dir + (dir.empty() || dir.back() == L'\\' ? L"" : L"\\") + name; }
 };
@@ -35,6 +35,12 @@ bool EpiBlank(const wstr& name);  // 마지막 회차가 1-00, 1-N 처럼 비어
 int NeedMeta(const std::vector<Step>& s);
 void MakeNames(std::vector<NameFile>& f, const std::vector<Step>& s, const DirNames& all, int clash = 0);  // clash: 이름이 겹치면 0 (2)를 붙임, 1 _2를 붙임, 2 바꾸지 않음
 wstr BadName(const wstr& n);       // 윈도우에서 쓸 수 없는 이름이면 까닭
+
+extern const wchar_t kNovelExt[]; extern const wchar_t* const kNovelForm[];  // 소설로 보는 확장자, 미리 정한 형식 다섯
+bool NovelPair(const wstr& name, wstr& a, wstr& b); bool NovelChoice(const wstr& name, wstr& a, wstr& b);
+extern std::unordered_set<wstr> g_knownWho; wstr NovelKey(const wstr& name);  // 전에 이름을 바꾸며 알아낸 작가들. 바꾼 뒤에도 "가 - 나" 가운데 어느 쪽이 작가인지 알 수 있게 함
+void NovelFolders(const std::vector<wstr>& names, std::vector<std::pair<wstr, wstr>>& out);
+std::vector<std::pair<size_t, size_t>> LostText(const wstr& a, const wstr& b);  // 지금 이름에서 없어지는 글자의 자리
 
 // scan.cpp
 const void* NameRegex(const wstr& s, bool cs, wstr* why);  // std::wregex. 틀리면 nullptr
