@@ -758,6 +758,7 @@ struct Finder {
     // 프로그램 폴더 속 작은 파일(아이콘·예제 등)은 똑같아도 제자리에 있어야 하므로 자동으로 고르지 않음. 모델처럼 큰 파일은 제외
     bool inProgram(const Item& x) {
         if (x.size >= (1 << 20) || !o.files.empty()) return false;
+        wstr e = ExtOf(x.path); if (InList(e, L" epub hwp hwpx docx odt cbz cbr ")) return false; if (x.text && x.text->chCount > 1) return false; if (x.text && x.size >= 30000 && x.text->script >= 1 && x.text->script <= 3) return false;  // 소설과 문서는 프로그램 부품이 아님. 모음집에 dll 하나 섞였다고 모두 빼지 않게
         wstr d = Lower(x.dir()); size_t rl = o.roots[x.root].path.size();
         for (int k = 0; k < 4 && d.size() >= rl; ++k) { if (progDirs.count(d)) return true; size_t s = d.find_last_of(L'\\'); if (s == wstr::npos) break; d = d.substr(0, s); }
         return false;
@@ -797,7 +798,7 @@ struct Finder {
                     if (n == L".DS_Store" || (n.compare(0, 2, L"._") == 0 && MacSide(full, ((u64)fd.nFileSizeHigh << 32) | fd.nFileSizeLow))) continue;  // 맥이 만든 부속 파일: 비교하지도 옮기지도 않음
                     ++p.done;
                     if (at & (0x00001000 | 0x00040000 | 0x00400000)) { ++r.cloud; bad(); continue; }          // 열면 내려받기가 시작되는 클라우드 파일
-                    if (InList(ExtOf(n), L" dll pyd py js mjs css ")) progDirs.insert(Lower(d));
+                    if (InList(ExtOf(n), L" dll pyd py js mjs css ")) { wstr q = Lower(d); size_t c = q.find_last_of(L'\\'); if (!InList(c == wstr::npos ? q : q.substr(c + 1), L" downloads download 내려받기 다운로드 ")) progDirs.insert(q); }  // 내려받기 폴더 바로 밑의 것은 받아 둔 파일일 뿐
                     if (linked || (at & FILE_ATTRIBUTE_SYSTEM)) { if (Lower(n) != L"desktop.ini" && Lower(n) != L"thumbs.db") bad(); continue; }
                     Item x; x.path = full; x.size = ((u64)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
                     x.mtime = ((u64)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime;
