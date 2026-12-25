@@ -3,8 +3,8 @@
 1 ICON "app.ico"
 1 RT_MANIFEST "app.manifest"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 2,1,0,BUILD_NO
-PRODUCTVERSION 2,1,0,BUILD_NO
+FILEVERSION 2,2,0,BUILD_NO
+PRODUCTVERSION 2,2,0,BUILD_NO
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -15,8 +15,8 @@ BEGIN
       VALUE "CompanyName", "야문 짱"
       VALUE "FileDescription", "야문 파일 정리기"
       VALUE "ProductName", "야문 파일 정리기"
-      VALUE "FileVersion", "2.1.0"
-      VALUE "ProductVersion", "2.1.0"
+      VALUE "FileVersion", "2.2.0"
+      VALUE "ProductVersion", "2.2.0"
       VALUE "InternalName", "YamoonFileCleaner"
       VALUE "OriginalFilename", "YamoonFileCleaner.exe"
       VALUE "LegalCopyright", "Copyright (C) 2026 야문 짱. 야문 짱 & Claude 협동작."
@@ -65,7 +65,7 @@ BEGIN
   PUSHBUTTON "최신 배포본 확인", 205, 10, 178, 80, 16, BS_OWNERDRAW
 END
 
-202 DIALOGEX 0, 0, 360, 214
+202 DIALOGEX 0, 0, 360, 236
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 FONT 9, "맑은 고딕", 400, 0, 129
 BEGIN
@@ -74,8 +74,9 @@ BEGIN
   LTEXT "", 104, 10, 70, 40, 10
   COMBOBOX 201, 50, 68, 230, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
   PUSHBUTTON "", 204, 286, 67, 64, 15
-  AUTOCHECKBOX "", 203, 50, 87, 300, 11
-  LTEXT "", 102, 10, 106, 340, 76, SS_NOPREFIX
-  DEFPUSHBUTTON "", IDOK, 216, 192, 72, 15
-  PUSHBUTTON "", IDCANCEL, 294, 192, 56, 15
+  LTEXT "", 105, 10, 89, 40, 10
+  COMBOBOX 203, 50, 87, 230, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+  LTEXT "", 102, 10, 108, 340, 96, SS_NOPREFIX
+  DEFPUSHBUTTON "", IDOK, 216, 214, 72, 15
+  PUSHBUTTON "", IDCANCEL, 294, 214, 56, 15
 END

@@ -5,7 +5,7 @@
 #include <map>
 #include <regex>
 
-const wchar_t* const kOpName[OP_N] = {L"글자 바꾸기", L"지우기", L"글자 넣기", L"자리 옮기기", L"대소문자·전각", L"빈칸·밑줄 정돈", L"번호 붙이기", L"숫자 자릿수·더하기", L"회차 맞추기", L"날짜 모양 통일", L"새 이름 틀", L"나누어 다시 놓기", L"이름 목록으로", L"짝 파일에 맞추기", L"깨진 이름 고치기", L"확장자", L"정규식", L"회차 뒤 꼬리글"};
+const wchar_t* const kOpName[OP_N] = {L"글자 바꾸기", L"지우기", L"글자 넣기", L"자리 옮기기", L"대소문자·전각", L"빈칸·밑줄 정돈", L"번호 붙이기", L"숫자 자릿수·더하기", L"회차 맞추기", L"날짜 모양 통일", L"새 이름 틀", L"나누어 다시 놓기", L"이름 목록으로", L"짝 파일에 맞추기", L"깨진 이름 고치기", L"확장자", L"정규식", L"회차 뒤 꼬리글", L"소설 이름 형식"};
 
 // ---------------------------------------------------------------- 작은 도구
 static bool Dig(wchar_t c) { return c >= L'0' && c <= L'9'; }
@@ -30,10 +30,11 @@ static std::vector<Span> Finds(const wstr& s, const wstr& f, bool cs, int which)
 static wstr Swap(const wstr& s, const std::vector<Span>& v, const wstr& to) { wstr o; size_t p = 0; for (auto& x : v) { o.append(s, p, x.a - p); o += to; p = x.b; } return o.append(s, p, wstr::npos); }
 static std::vector<Span> Numbers(const wstr& s) { std::vector<Span> v; for (size_t i = 0; i < s.size();) { if (!Dig(s[i])) { ++i; continue; } size_t a = i; while (i < s.size() && Dig(s[i])) ++i; v.push_back({a, i}); } return v; }
 static const wchar_t kOpen[] = L"[(【{「『〔〈《（［｛", kShut[] = L"])】}」』〕〉》）］｝";
-static std::vector<Span> Brackets(const wstr& s, int kind) {  // 짝이 맞는 가장 바깥 괄호. kind 0 모두, 1 [ ], 2 ( ), 3 { }, 4 그 밖, 5 설명만([ ] ( ) 【 】 가운데 상·하·외전·숫자가 든 것은 남김)
+static bool AllTags(const wstr& in);
+static std::vector<Span> Brackets(const wstr& s, int kind) {  // 짝이 맞는 가장 바깥 괄호. kind 0 모두, 1 [ ], 2 ( ), 3 { }, 4 그 밖, 5 설명만([ ] ( ) 【 】 가운데 상·하·외전·숫자가 든 것은 남김), 6 아는 꼬리표만(번역·수정 등. 모르는 말은 남김)
     std::vector<Span> v; for (size_t i = 0; i < s.size(); ++i) {
-        const wchar_t* p = wcschr(kOpen, s[i]); if (!p) continue; int k = (int)(p - kOpen); int g = k == 0 || k == 10 ? 1 : k == 1 || k == 9 ? 2 : k == 3 || k == 11 ? 3 : 4; if (kind == 5 ? g > 2 && k != 2 : kind && kind != g) continue;
-        int d = 0; size_t j = i; for (; j < s.size(); ++j) { if (s[j] == kOpen[k]) ++d; else if (s[j] == kShut[k] && !--d) break; } if (j >= s.size()) continue; if (kind == 5) { wstr in = Trim(s.substr(i + 1, j - i - 1)); static const wchar_t* const keep[] = {L"상", L"중", L"하", L"전", L"후", L"上", L"中", L"下", L"외전", L"본편", L"본전", L"번외", L"에필로그", L"프롤로그", L"후기", L"특별편", L"完外"}; bool k2 = !Numbers(in).empty(); for (auto w : keep) k2 |= in == w; if (k2) { i = j; continue; } } v.push_back({i, j + 1}); i = j;
+        const wchar_t* p = wcschr(kOpen, s[i]); if (!p) continue; int k = (int)(p - kOpen); int g = k == 0 || k == 10 ? 1 : k == 1 || k == 9 ? 2 : k == 3 || k == 11 ? 3 : 4; if (kind >= 5 ? g > 2 && k != 2 : kind && kind != g) continue;
+        int d = 0; size_t j = i; for (; j < s.size(); ++j) { if (s[j] == kOpen[k]) ++d; else if (s[j] == kShut[k] && !--d) break; } if (j >= s.size()) continue; if (kind == 6 && !AllTags(Trim(s.substr(i + 1, j - i - 1)))) { i = j; continue; } if (kind == 5) { wstr in = Trim(s.substr(i + 1, j - i - 1)); static const wchar_t* const keep[] = {L"상", L"중", L"하", L"전", L"후", L"上", L"中", L"下", L"외전", L"본편", L"본전", L"번외", L"에필로그", L"프롤로그", L"후기", L"특별편", L"完外"}; bool k2 = !Numbers(in).empty(); for (auto w : keep) k2 |= in == w; if (k2) { i = j; continue; } } v.push_back({i, j + 1}); i = j;
     } return v;
 }
 static wstr CutSpans(const wstr& s, const std::vector<Span>& v) {  // 지운 자리에 빈칸이 두 개 남지 않게
@@ -130,10 +131,15 @@ static wstr Tail(const wstr& s0, const wstr& put, bool keepMark) {
     bool d = false, r = false; { size_t i = 0; while (i < put.size()) { size_t z = i; while (z < put.size() && !gap(put[z])) ++z; int k = kind(put.substr(i, z - i)); d |= k == 2; r |= k == 3; i = z + 1; } }
     for (auto& x : v) { bool stay = x.k == 0 || (keepMark && ((x.k == 2 && !d) || (x.k == 3 && !r))); if (!stay) continue; if (x.k == 2) d = true; if (x.k == 3) r = true; wstr g = x.gap.empty() ? wstr() : wstr(1, x.gap[0]); if (x.k && !g.empty() && !put.empty() && wcschr(L"_ -", put[0])) g = wstr(1, put[0]); s += g + x.t; } return s + put + num;
 }
+static bool CutDeco(wstr& s);
 static bool CutDone(wstr& s) {  // 완결 표시를 떼고, 있었는지 알려 줌
-    bool any = false; for (bool go = true; go;) { go = false; auto b = Brackets(s, 0); for (size_t k = b.size(); k-- > 0;) { wstr in = Trim(s.substr(b[k].a + 1, b[k].b - b[k].a - 2)); if (in == L"완결" || in == L"완" || in == L"完" || in == L"完結" || in == L"完结") { s = CutSpans(s, {b[k]}); any = go = true; break; } } }
-    s = Trim(s); for (const wchar_t* w : {L"완결", L"完結", L"完结", L"완", L"完"}) { size_t n = wcslen(w); if (s.size() > n && s.compare(s.size() - n, n, w) == 0 && (wcschr(L" _-.", s[s.size() - n - 1]) || Dig(s[s.size() - n - 1]) || wcschr(L"])", s[s.size() - n - 1]) || (s.size() > n + 1 && Dig(s[s.size() - n - 2]) && wcschr(L"화장회권편부話章回巻集话", s[s.size() - n - 1])))) { s.resize(s.size() - n); while (!s.empty() && wcschr(L" _-", s.back())) s.pop_back(); any = true; break; } }
+    bool any = CutDeco(s); for (bool go = true; go;) { go = false; auto b = Brackets(s, 0); for (size_t k = b.size(); k-- > 0;) { wstr in = Trim(s.substr(b[k].a + 1, b[k].b - b[k].a - 2)); if (in == L"완결" || in == L"완" || in == L"完" || in == L"完結" || in == L"完结") { s = CutSpans(s, {b[k]}); any = go = true; break; } } }
+    s = Trim(s); for (const wchar_t* w : {L"완결", L"完結", L"完结", L"완", L"完"}) { size_t n = wcslen(w); if (s.size() > n && s.compare(s.size() - n, n, w) == 0 && (wcschr(L" _-.", s[s.size() - n - 1]) || Dig(s[s.size() - n - 1]) || wcschr(L"])", s[s.size() - n - 1]) || (s.size() > n + 1 && Dig(s[s.size() - n - 2]) && wcschr(L"화장회권편부話章回巻集话", s[s.size() - n - 1])))) { s.resize(s.size() - n); while (!s.empty() && wcschr(L" _-.", s.back())) s.pop_back(); any = true; break; } }
     Epi e = FindEpi(s); if (e.range && !any) { size_t p = e.b; while (p < s.size() && wcschr(L" _", s[p])) ++p; for (const wchar_t* w : {L"완결", L"완", L"完"}) { size_t n = wcslen(w); if (s.compare(p, n, w) == 0 && (p + n == s.size() || wcschr(L" _[(@.", s[p + n]))) { s.erase(e.b, p + n - e.b); any = true; break; } } } return any;
+}
+
+static bool HyphenDone(wstr& s, int mode) {  // 작가-작품-1-44-완결-무협: '-'로 이은 이름은 그 자리에서 고침. mode 1 '완'으로, 2 없앰
+    for (size_t i = 0; i < s.size(); ++i) { if (s[i] != L'-') continue; size_t a = i + 1; while (a < s.size() && s[a] == L' ') ++a; for (const wchar_t* w : {L"완결", L"完結", L"完结", L"완", L"完"}) { size_t n = wcslen(w), b = a + n; if (s.compare(a, n, w)) continue; size_t e = b; while (e < s.size() && s[e] == L' ') ++e; Epi q = FindEpi(s); bool mid = e < s.size() && s[e] == L'-', end = e == s.size() && q.from >= 0 && q.a > 0 && s[q.a - 1] == L'-'; if (!mid && !end) continue; if (mode == 1) s.replace(a, n, L"완"); else { size_t p = i; while (p > 0 && s[p - 1] == L' ') --p; s.erase(p, b - p); } return true; } } return false;
 }
 
 // ---------------------------------------------------------------- 깨진 이름
@@ -155,6 +161,106 @@ static wstr Forbid(const wstr& s) { static const wchar_t a[] = L"\\/:*?\"<>|", b
     const wchar_t* p = c >= 32 ? wcschr(a, c) : nullptr; if (p) o += b[p - a]; else if (!Unseen(c)) o += c; } return o; }
 wstr BadName(const wstr& n) {
     if (n.empty()) return L"이름이 비게 됨"; if (n.size() > 255) return L"이름이 너무 김 (255자까지)"; for (wchar_t c : n) if (c < 32 || wcschr(L"\\/:*?\"<>|", c)) return L"쓸 수 없는 글자 " + (c < 32 ? wstr(L"(제어 문자)") : wstr(1, c)); if (n.back() == L'.' || n.back() == L' ') return L"점이나 빈칸으로 끝남"; return OddPath(n) ? L"윈도우가 쓰는 이름" : L"";
+}
+
+// ---------------------------------------------------------------- 소설 이름을 작가·작품·회차·완결·장르·번역으로 나눔
+// 이름 정리(아는 꼬리표), 형식 맞추기, 폴더로 나누기, 같은 작품 찾기(scan.cpp)가 함께 씀
+enum { W_NONE, W_DONE, W_STAT, W_GENRE, W_TAG, W_TRANS, W_KEEP };  // 모르는 말, 완결, 미완·연재, 장르, 지워도 되는 꼬리표, 번역 표시, 작품의 일부이거나 판을 가리키는 말
+static wstr Key(const wstr& s) { wstr o; for (wchar_t c : LowerText(s)) if (!(c < 0x80 && !IsCharAlphaNumericW(c)) && c != 0x3000 && c != 0xB7) o += c; return o; }
+static int WordKind(const wstr& w0) {
+    static const std::unordered_map<wstr, int> m = [] { std::unordered_map<wstr, int> r; auto put = [&](int k, const wchar_t* l) { wstr w; for (const wchar_t* p = l;; ++p) if (!*p || *p == L' ') { if (!w.empty()) r[w] = k; w.clear(); if (!*p) break; } else w += *p; };
+        put(W_DONE, L"완 완결 完 完結 完结"); put(W_STAT, L"미완 미완결 연재 연재중 연재본 연중 연재중단 휴재 휴재중 중단");
+        put(W_GENRE, L"무협 신무협 구무협 선협 무협소설 판타지 퓨전 퓨전판타지 정통판타지 현판 현대판타지 게임 게임판타지 겜판 스포츠 역사 대체역사 대역 밀리터리 전쟁 sf 추리 미스터리 스릴러 공포 호러 로맨스 로판 로맨스판타지 로맨스소설 현로 현대로맨스 동양로맨스 bl gl ts 백합 라노벨 라이트노벨 학원물 학원 일상 일상물 드라마 코미디 팬픽 패러디 야설 성인소설 헌터물 이세계 회귀물 아포칼립스 좀비");
+        put(W_TAG, L"검수 검수완료 검수완 미검수 재검 교정 교정본 교정완료 교열 퇴고 정제 정제완료 최종 최종본 최종수정 수정 수정본 수정완료 재수정 텍본 텍스트 텍스트본 txt epub 정리 정리본 공유 재업 재업로드 업로드");
+        put(W_TRANS, L"번역 번역본 번역완료 완역 ai번역 기계번역 기번 초벌번역 팬번역 정식번역 공식번역 개인번역");
+        put(W_KEEP, L"상 중 하 전 후 上 中 下 외전 본편 본전 번외 에필로그 프롤로그 후기 특별편 完外 개정판 신판 구판 리메이크 무삭제 무삭제판 완전판 단편 단편집 합본 외전포함 완결포함 에필로그포함 단독 단독공개 독점 선공개 스캔본 원본 원문 영문판 이북 e북 합본판 통합본 애장판"); return r; }();
+    auto a = m.find(Key(w0)); return a == m.end() ? W_NONE : a->second;
+}
+static wstr TransWord(const wstr& w) { wstr k = Key(w); return k == L"번역본" || k == L"번역완료" ? L"번역" : k == L"기번" ? L"기계번역" : k == L"ai번역" ? L"AI번역" : k; }
+static std::vector<wstr> Cut(const wstr& s, const wchar_t* sep) { std::vector<wstr> v; wstr w; for (size_t i = 0; i <= s.size(); ++i) if (i == s.size() || wcschr(sep, s[i])) { if (!Trim(w).empty()) v.push_back(Trim(w)); w.clear(); } else w += s[i]; return v; }
+static bool AllTags(const wstr& in) { if (WordKind(in) == W_TAG || WordKind(in) == W_TRANS) return true; auto v = Cut(in, L" ,/·+&|"); return !v.empty() && std::all_of(v.begin(), v.end(), [](const wstr& w) { int k = WordKind(w); return k == W_TAG || k == W_TRANS; }); }  // [번역], [검수, 수정]
+static bool CutDeco(wstr& s) {  // ★완결★, ♥완♥, 맨 앞의 '완결)'
+    static const wchar_t D[] = L"★☆◆◇●○■□♥♡※▶◀"; bool any = false; for (const wchar_t* w : {L"완결", L"完結", L"完结", L"완", L"完"}) { size_t n = wcslen(w), i = 0; while ((i = s.find(w, i)) != wstr::npos) { size_t a = i, b = i + n; while (a > 0 && wcschr(D, s[a - 1])) --a; while (b < s.size() && wcschr(D, s[b])) ++b; bool l = a < i, r = b > i + n; if ((l && (r || b == s.size() || s[b] == L' ')) || (r && (a == 0 || s[a - 1] == L' '))) { s = CutSpans(s, {{a, b}}); any = true; i = 0; } else i = i + n; }
+        if (s.size() > n + 1 && s.compare(0, n, w) == 0 && s[n] == L')') { s = Trim(s.substr(n + 1)); any = true; } } return any;
+}
+struct Nov { wstr title, author, epi, done, stat, genre, trans, extra, at, a, b; std::vector<wstr> part; int st = 0; bool strict = false; };  // strict: 회차까지 -로 이은 이름. st: 0 나눔, 1 a·b 가운데 어느 쪽이 작가인지 모름, 2 조각이 셋 이상, 3 작품 이름이 없음
+static void AddTo(wstr& o, const wstr& w, const wchar_t* sep = L" ") { if (!w.empty()) o += (o.empty() ? L"" : sep) + w; }
+static wstr EpiText(const Epi& e, int style) {  // style 0: 001-044·03권, 1: 01-44·03권, 2: 1-44·3권
+    int wd = style == 0 ? 3 : style == 1 ? 2 : 1; bool drop = e.unit.empty() || wcschr(L"화장회話章回话", e.unit[0]); if (!drop) wd = std::min(wd, wcschr(L"권巻集", e.unit[0]) ? 2 : e.unit[0] == L'부' ? 1 : 3); return Pad(e.from, wd) + (e.range ? L"-" + Pad(e.to, wd) : L"") + (drop ? L"" : e.unit);
+}
+static bool AllOf(const wstr& e) { return !e.empty() && (e.back() == L'총' || e.back() == L'전' || e.back() == L'全') && (e.size() < 2 || e[e.size() - 2] == L' ' || e[e.size() - 2] == L'-'); }  // '총 44화', '전3권'
+static Nov ParseNovel(const wstr& s0, int style) {
+    Nov n; wstr s = s0; for (auto& c : s) if (c == L'_') c = L' '; s = OneSpace(s); DropCopyMark(s); if (CutDeco(s)) n.done = L"완";
+    { size_t i = 0; while ((i = s.find(L'@', i)) != wstr::npos) { size_t e = i + 1; while (e < s.size() && !wcschr(L" [(【@", s[e])) ++e; if (e > i + 1) { AddTo(n.at, s.substr(i, e - i)); s = Trim(CutSpans(s, {{i, e}})); } else ++i; } DropCopyMark(s); }
+    // 괄호: 아는 말은 제자리로, 숫자나 상·하는 이름에 그대로, 맨 앞이나 맨 끝의 모르는 [이름]은 작가로
+    auto br = Brackets(s, 0); std::vector<Span> cut; size_t front = 0;
+    for (auto& x : br) {
+        if (!wcschr(L"[(【（［", s[x.a])) continue; wstr raw = s.substr(x.a, x.b - x.a), in = Trim(raw.substr(1, raw.size() - 2)); bool lead = Trim(s.substr(front, x.a - front)).empty(), last = true; { wstr left = s.substr(x.b); for (auto z = Brackets(left, 0); !z.empty(); z = Brackets(left, 0)) left = CutSpans(left, {z[0]}); last = Trim(left).empty(); } auto take = [&] { cut.push_back(x); if (lead) front = x.b; };
+        if (in.empty()) { take(); continue; } int k = WordKind(in); std::vector<wstr> v = k == W_NONE ? Cut(in, L",/·+&|") : std::vector<wstr>{in}; if (k == W_NONE && v.size() < 2) v = Cut(in, L" "); bool known = !v.empty(); for (auto& w : v) { int q = WordKind(w); known &= q != W_NONE && q != W_KEEP; }
+        if (known) { for (auto& w : v) { int q = WordKind(w); if (q == W_DONE) n.done = L"완"; else if (q == W_STAT) AddTo(n.stat, w); else if (q == W_GENRE) AddTo(n.genre, w, L", "); else if (q == W_TRANS) { if (n.trans.empty()) n.trans = TransWord(w); } } take(); continue; }  // 검수·수정 같은 꼬리표는 버림
+        wstr who; for (const wchar_t* p : {L"작가 ", L"작가:", L"저자 ", L"저자:", L"글 ", L"글:", L"지은이 ", L"지은이:"}) if (in.compare(0, wcslen(p), p) == 0) who = Trim(in.substr(wcslen(p))); if (who.empty()) for (const wchar_t* p : {L" 작가", L" 지음", L" 저"}) { size_t z = wcslen(p); if (in.size() > z && in.compare(in.size() - z, z, p) == 0) who = Trim(in.substr(0, in.size() - z)); }
+        if (!who.empty() && n.author.empty()) { n.author = who; take(); continue; } bool num = !Numbers(in).empty(); if (num && lead) { AddTo(n.extra, raw); take(); continue; } if (num || Hangul(in[0]) ? num || wstr(L"|상|중|하|전|후|외전|본편|본전|번외|에필로그|프롤로그|후기|특별편|").find(L"|" + in + L"|") != wstr::npos : wstr(L"|上|中|下|").find(L"|" + in + L"|") != wstr::npos) { if (num && last && FindEpi(s.substr(0, x.a)).range) { AddTo(n.extra, raw); take(); } continue; }
+        bool name = k == W_NONE && in.size() <= 20 && (lead || (last && raw[0] == L'[' && in.size() <= 8 && in.find(L' ') == wstr::npos)); if (name && n.author.empty() && !Trim(s.substr(0, x.a) + s.substr(x.b)).empty()) { n.author = in; take(); continue; }
+        AddTo(n.extra, raw); take();
+    }
+    s = OneSpace(CutSpans(s, cut)); { size_t i = LowerText(s).find(L" by "); if (i != wstr::npos && i && n.author.empty()) { size_t e = s.find(L' ', i + 4); if (e == wstr::npos) e = s.size(); n.author = s.substr(i + 4, e - i - 4); s = Trim(s.substr(0, i) + s.substr(e)); } }
+    // 회차. 본편 1-200 외전 1-12 처럼 이어지면 함께 묶음
+    Epi e = FindEpi(s); wstr head = s, tail; if (e.from >= 0) {
+        size_t lo = e.a; head = s.substr(0, lo); if (!e.range && AllOf(Trim(head))) { wstr h = Trim(head); lo = h.size() - 1; n.epi = s.substr(lo, e.b - lo); head = s.substr(0, lo); } else n.epi = EpiText(e, style);
+        while (e.range) { Epi q = FindEpi(head); if (!q.range) break; wstr mid = Trim(head.substr(q.b)); if (!(WordKind(mid) == W_KEEP || (!mid.empty() && Dig(mid[0]) && mid.size() <= 3))) break; n.epi = EpiText(q, style) + L" " + mid + L" " + n.epi; head = head.substr(0, q.a); } tail = s.substr(e.b);
+    }
+    auto word = [&](const wstr& w, bool g) { int k = WordKind(w); if (k == W_DONE) n.done = L"완"; else if (k == W_STAT) AddTo(n.stat, w); else if (k == W_GENRE && g) AddTo(n.genre, w, L", "); else if (k == W_TRANS) { if (n.trans.empty()) n.trans = TransWord(w); } else return false; return true; };
+    if (e.from >= 0) { wstr rest; for (auto& w : Cut(tail, L" -.")) if (!word(w, true)) AddTo(rest, w); if (Trim(head).empty()) head = rest; else AddTo(n.extra, rest); }
+    else for (;;) { size_t p = head.find_last_of(L" -."); if (p == wstr::npos || !p) break; wstr w = head.substr(p + 1); if (w.empty() || !word(w, head[p] == L'-')) break; head = Trim(head.substr(0, p)); while (!head.empty() && wcschr(L" -.", head.back())) head.pop_back(); }
+    // 앞부분: 작가-작품
+    auto trim = [](wstr t) { size_t a = 0; while (a < t.size() && wcschr(L" -.,", t[a])) ++a; while (t.size() > a && wcschr(L" -,.", t.back())) t.pop_back(); return t.substr(a); }; n.strict = !head.empty() && Trim(head).back() == L'-'; head = trim(head);
+    std::vector<wstr> pc; bool wide = head.find(L" - ") != wstr::npos; size_t at = 0; for (size_t i = 0; i <= head.size(); ++i) { bool cutHere = i == head.size() || (head[i] == L'-' && (wide ? i && head[i - 1] == L' ' && i + 1 < head.size() && head[i + 1] == L' ' : !(i && i + 1 < head.size() && head[i - 1] < 0x80 && head[i + 1] < 0x80 && head[i - 1] != L' '))); if (cutHere) { wstr w = trim(head.substr(at, i - at)); if (!w.empty()) pc.push_back(w); at = i + 1; } }
+    if (pc.size() > 1) { std::vector<wstr> q; size_t plain = 0; for (auto& w : pc) plain += WordKind(w) == W_NONE; for (auto& w : pc) { int k = WordKind(w); if (plain && word(w, true)) continue; if (!q.empty() && (k == W_KEEP || (w.size() <= 4 && Dig(w[0])))) q.back() += L" " + w; else q.push_back(w); } pc = q; }
+    if (pc.empty()) n.st = 3; else if (pc.size() == 1) n.title = pc[0]; else if (!n.author.empty()) n.title = head; else if (pc.size() == 2) { n.a = pc[0]; n.b = pc[1]; n.st = 1; } else { n.part = pc; n.st = 2; n.title = head; } return n;
+}
+// 여러 이름을 견주어 어느 쪽이 작가인지 정함. 근거: 직접 적은 작가 이름, 다른 파일의 [작가]와 작품 이름, 세 작품 이상에 되풀이되는 짧은 이름
+std::unordered_set<wstr> g_knownWho; wstr NovelKey(const wstr& name) { return Key(name); }
+static void SplitNovels(std::vector<Nov>& v, const std::vector<wstr>& who) {
+    std::unordered_set<wstr> A = g_knownWho, T, me; for (auto& w : who) me.insert(Key(w)); for (auto& w : who) if (!Key(w).empty()) A.insert(Key(w)); std::unordered_map<wstr, std::unordered_set<wstr>> mate; for (auto& n : v) { if (n.st == 0) { if (!n.author.empty()) A.insert(Key(n.author)); T.insert(Key(n.title)); } if (n.st == 1) { mate[Key(n.a)].insert(Key(n.b)); mate[Key(n.b)].insert(Key(n.a)); } }
+    auto tail = [](const Nov& n) { return n.st == 0 && n.author.empty() && !n.extra.empty() && n.extra.size() <= 8 && n.extra.find(L' ') == wstr::npos && !wcschr(kOpen, n.extra[0]) && WordKind(n.extra) == W_NONE ? Key(n.extra) : wstr(); }; std::unordered_set<wstr> X; for (auto& n : v) if (!tail(n).empty()) X.insert(tail(n));  // 하늘검객 1-44 홍길동: 다른 파일의 조각과 같으면 작가로 봄
+    auto many = [&](const wstr& w) { return w.size() <= 8 && w.find(L' ') == wstr::npos && mate[Key(w)].size() >= 3; };
+    for (int pass = 0; pass < 6; ++pass) { bool any = false; for (auto& n : v) { if (n.st == 2) { for (size_t k : {(size_t)0, n.part.size() - 1}) if (n.st == 2 && A.count(Key(n.part[k]))) { n.author = n.part[k]; n.title.clear(); for (size_t i = 0; i < n.part.size(); ++i) if (i != k) AddTo(n.title, n.part[i], L" - "); n.st = 0; any = true; } continue; }
+            if (n.st != 1) continue; wstr a = Key(n.a), b = Key(n.b); int s = (int)me.count(a) - (int)me.count(b); if (!s) s = (int)A.count(a) - (int)A.count(b); if (!s) s = (int)T.count(b) - (n.strict ? (int)T.count(a) : 0); if (!s) s = (int)X.count(a) - (int)X.count(b); if (!s && pass > 1) s = (int)many(n.a) - (int)many(n.b); if (!s) continue; n.author = s > 0 ? n.a : n.b; n.title = s > 0 ? n.b : n.a; n.st = 0; A.insert(Key(n.author)); T.insert(Key(n.title)); any = true; } if (!any && pass > 1) break; }
+    for (auto& n : v) if (n.st == 0 && n.author.empty() && !n.extra.empty()) { auto w = Cut(n.extra, L" "); if (w.size() == 1 && w[0].size() > 2 && w[0][0] == L'[') w[0] = w[0].substr(1, w[0].size() - 2); if (w.size() == 1 && A.count(Key(w[0]))) { n.author = w[0]; n.extra.clear(); } }  // 하늘검객 1-44 홍길동
+}
+const wchar_t* const kNovelForm[] = {L"[{번역}] {작가} - {작품} {권수} {완결} ({장르})", L"[{번역}] [{작가}] {작품} {권수} {완결} ({장르})", L"[{번역}] {작품} {권수} {완결} [{작가}] ({장르})", L"[{번역}] {작품} {권수} {완결} ({장르})", L"{번역}-{작가}-{작품}-{권수}-{완결}-{장르}"};
+static wstr NovelForm(const Step& t) { return t.n[0] >= 0 && t.n[0] < 5 ? wstr(kNovelForm[t.n[0]]) : t.t[0]; }
+static wstr PutNovel(const Nov& n, const wstr& form, const Step& t) {  // 빈 자리는 둘레의 괄호와 이음 글자까지 함께 없앰
+    static const wchar_t* const dw[] = {L"완", L"완결", L"完"}; static const wchar_t* const tw[] = {L"", L"번역", L"AI번역", L"기계번역"}; wstr extra = n.extra; if (t.n[4] == 0) AddTo(extra, n.at); wstr done = n.done.empty() ? n.stat : dw[std::max(0, std::min(2, t.n[3]))]; if (!n.done.empty()) AddTo(extra, n.stat); wstr tr = t.n[5] == 4 ? L"" : t.n[5] > 0 && t.n[5] < 4 ? wstr(tw[t.n[5]]) : n.trans; bool rest = false;
+    const wchar_t H = 0xFDEF; wstr o; for (size_t i = 0; i < form.size();) { size_t e = form[i] == L'{' ? form.find(L'}', i) : wstr::npos; if (e != wstr::npos) { wstr k = form.substr(i + 1, e - i - 1), v; bool ok = true; if (k == L"작가") v = n.author; else if (k == L"작품") v = n.title; else if (k == L"권수" || k == L"회차") v = n.epi; else if (k == L"완결") v = done; else if (k == L"장르") v = n.genre; else if (k == L"번역") v = tr; else if (k == L"그밖") { v = extra; rest = true; } else ok = false; if (ok) { o += v.empty() ? wstr(1, H) : v; i = e + 1; continue; } } o += form[i++]; }
+    for (size_t i; (i = o.find(H)) != wstr::npos;) { size_t a = i, b = i + 1; for (;;) { size_t l = a, r = b; while (l > 0 && o[l - 1] == L' ') --l; while (r < o.size() && o[r] == L' ') ++r; const wchar_t* p = l ? wcschr(kOpen, o[l - 1]) : nullptr; if (!p || r >= o.size() || o[r] != kShut[p - kOpen]) break; a = l - 1; b = r + 1; }
+        static const wchar_t sep[] = L" -_·,@~"; if (a == 0) while (b < o.size() && wcschr(sep, o[b])) ++b; else while (a > 0 && wcschr(sep, o[a - 1])) --a; bool shut = a > 0 && wcschr(kShut, o[a - 1]); if (shut) while (b < o.size() && wcschr(sep, o[b])) ++b; o.erase(a, b - a); if (shut && a < o.size() && !wcschr(kShut, o[a])) o.insert(a, L" "); }
+    if (!rest && !extra.empty()) o += L" " + extra; return OneSpace(o);
+}
+static void DoFormat(const Step& t, std::vector<Work>& w, const std::vector<int>& v) {
+    std::vector<Nov> n; std::vector<wstr> src, who = Lines(t.t[1]); for (int i : v) { wstr s = Trim(Forbid(Nfc(w[i].s))); src.push_back(s); n.push_back(ParseNovel(s, std::max(0, std::min(2, t.n[2])))); if (t.n[4] == 1 && n.back().author.empty() && !n.back().at.empty() && n.back().st < 2) { Nov& x = n.back(); wstr a = x.at.substr(1); if (x.st == 1) { if (Key(a) != Key(x.a) && Key(a) != Key(x.b)) { x.title = x.a + L" - " + x.b; } else x.title = Key(a) == Key(x.a) ? x.b : x.a; } x.author = a; x.at.clear(); x.st = 0; } else if (t.n[4] == 1 && !n.back().at.empty()) { AddTo(n.back().extra, n.back().at); n.back().at.clear(); } }
+    SplitNovels(n, who); wstr form = NovelForm(t); for (size_t k = 0; k < v.size(); ++k) { Nov& x = n[k]; Work& y = w[v[k]]; if (x.st == 3) { y.bad = L"작품 이름을 찾지 못함"; continue; }
+        if (x.st) {  // 가릴 수 없음: 이미 고른 형식이면 그대로 두고, 아니면 고른 대로
+            Nov p = x; p.st = 0; if (x.st == 1) { p.author = x.a; p.title = x.b; if (PutNovel(p, form, t) == src[k]) continue; p.author = x.b; p.title = x.a; if (PutNovel(p, form, t) == src[k]) continue; }
+            if (t.n[1] == 1) { x.author = x.st == 1 ? x.a : x.part[0]; x.title = x.b; if (x.st == 2) { x.title.clear(); for (size_t i = 1; i < x.part.size(); ++i) AddTo(x.title, x.part[i], L" - "); } } else if (t.n[1] == 2 && x.st == 1) { x.author = x.b; x.title = x.a; } else { y.bad = x.st == 1 ? L"어느 쪽이 작가인지 모름: " + x.a + L" / " + x.b + L"  (오른쪽 단추로 고르세요)" : wstr(L"작가와 작품을 가리지 못함"); continue; } }
+        y.f->who = x.author; y.s = PutNovel(x, form, t); }
+}
+bool NovelPair(const wstr& name, wstr& a, wstr& b) {  // '작가-작품-1-44-완결-무협' 처럼 이은 이름의 두 조각(작가가 없으면 b는 빔). 그런 꼴이 아니면 false
+    if (name.find(L'-') == wstr::npos) return false; Nov n = ParseNovel(name, 0); if (n.epi.empty() || !n.author.empty()) return false; if (n.st == 1) { a = n.a; b = n.b; return true; } size_t h = 0; for (wchar_t c : name) h += c == L'-'; if (n.st || h < 2 || n.title.empty()) return false; a = n.title; b.clear(); return n.genre.size() || n.done.size() || n.stat.size();
+}
+bool NovelChoice(const wstr& name, wstr& a, wstr& b) { size_t d = name.find_last_of(L'.'); Nov n = ParseNovel(Trim(Forbid(Nfc(name.substr(0, d)))), 0); if (n.st != 1) return false; a = n.a; b = n.b; return true; }  // 오른쪽 단추 메뉴: 어느 쪽이 작가인지 고르기
+void NovelFolders(const std::vector<wstr>& names, std::vector<std::pair<wstr, wstr>>& out) {  // 파일마다 (작가, 작품). 모르면 빈 글자. 철자만 다른 같은 이름은 먼저 나온 것으로 맞춤
+    std::vector<Nov> n; for (auto& x : names) { wstr s, e; Split(Nfc(x), false, s, e); n.push_back(ParseNovel(Trim(Forbid(s)), 0)); } SplitNovels(n, {}); std::unordered_map<wstr, wstr> A, T; out.clear();
+    for (auto& x : n) { wstr t = x.st == 1 ? x.a + L" - " + x.b : x.title, a = x.author; auto one = [](std::unordered_map<wstr, wstr>& m, const wstr& w) -> wstr { if (w.empty()) return w; wstr z = SafeName(w); while (!z.empty() && (z.back() == L'.' || z.back() == L' ')) z.pop_back(); if (z.empty()) return z; if (OddPath(z) || z[0] == L'.') z = L"_" + z; auto r = m.emplace(Key(w), z); return r.first->second; }; out.push_back({one(A, a), one(T, t)}); }
+}
+// 지금 이름에는 있는데 바뀔 이름에는 없는 글자. 숫자는 자릿수가 달라도 같은 것으로 보고, 자리만 옮긴 말은 넣지 않음
+std::vector<std::pair<size_t, size_t>> LostText(const wstr& a, const wstr& b) {
+    std::vector<std::pair<size_t, size_t>> r; if (a == b) return r; wstr la = LowerText(a), lb = LowerText(b); std::unordered_set<long long> num; auto val = [](const wstr& s, size_t i, size_t e) { return _wcstoi64(s.substr(i, std::min<size_t>(e - i, 18)).c_str(), nullptr, 10); }; for (auto& x : Numbers(lb)) num.insert(val(lb, x.a, x.b));
+    auto let = [](wchar_t c) { return Hangul(c) || Han(c) || (c >= 0x3041 && c < 0x3100 && c != 0x30FB) || (IsCharAlphaW(c) && !(c >= 0x3000 && c < 0x3041)); }; bool done = lb.find(L'완') != wstr::npos || lb.find(L'完') != wstr::npos;
+    for (size_t i = 0; i < la.size();) { size_t e = i; if (Dig(la[i])) { while (e < la.size() && Dig(la[e])) ++e; long long v = val(la, i, e); if (v && !num.count(v)) r.push_back({i, e}); i = e; continue; } if (!let(la[i])) { ++i; continue; } while (e < la.size() && let(la[e])) ++e; wstr w = la.substr(i, e - i); size_t p = i; i = e;
+        bool dg = p && Dig(la[p - 1]); if (dg && wcschr(L"화회장话話章回", w[0])) { w.erase(0, 1); ++p; } if (w.empty() || ((w == L"제" || w == L"第") && e < la.size() && Dig(la[e]))) continue; if (lb.find(w) != wstr::npos || (done && WordKind(w) == W_DONE)) continue;
+        size_t keep = w.size() - 1; for (; keep > 1; --keep) { if (lb.find(w.substr(0, keep)) != wstr::npos) { p += keep; break; } if (lb.find(w.substr(w.size() - keep)) != wstr::npos) { e -= keep; break; } } if (e > p) r.push_back({p, e}); }
+    return r;
 }
 
 // ---------------------------------------------------------------- 날짜 모양
@@ -196,7 +302,7 @@ static wstr Apply(const Step& t, wstr s, Work& w, long long no) {
     case OP_TIDY: { for (auto& c : s) if ((t.n[0] && c == L'_') || (t.n[1] && c == L'.')) c = L' '; if (t.n[2]) s = OneSpace(s); if (t.n[3]) { wstr o; for (wchar_t c : s) if (c != L' ') o += c; else if (t.n[3] == 1) o += L'_'; else if (t.n[3] == 2) o += L'-'; s = o; } return s; }
     case OP_NUMBER: { wstr x = Count((long long)t.n[0] + (no - 1) * t.n[1], std::min(t.n[2], 12), t.n[5]); return t.n[3] == 0 ? x + t.t[0] + s : t.n[3] == 1 ? s + t.t[0] + x : x; }
     case OP_PAD: { auto v = Numbers(s); if (v.empty()) return s; if (t.n[2] == 1) v.resize(1); if (t.n[2] == 2) v.erase(v.begin(), v.end() - 1); for (size_t k = v.size(); k-- > 0;) { if (v[k].b - v[k].a > 15) continue; long long x = _wcstoi64(s.substr(v[k].a, v[k].b - v[k].a).c_str(), nullptr, 10) + t.n[1]; int wd = t.n[0] ? t.n[0] : (int)(v[k].b - v[k].a); s.replace(v[k].a, v[k].b - v[k].a, Pad(std::max(0ll, x), std::min(wd, 12))); } return s; }
-    case OP_EPISODE: { wstr was = s; bool done = t.n[2] && CutDone(s); Epi e = FindEpi(s); if (e.from >= 0) { int wd = t.n[0]; wstr u = t.n[1] && (e.unit.empty() || wcschr(L"화장회話章回话", e.unit[0])) ? L"" : e.unit, x = Pad(e.from, wd); if (e.range) x += (t.t[0].empty() ? L"-" : t.t[0]) + Pad(e.to, wd); x += u; if (done && t.n[2] == 1) { x += L" 완"; done = false; } if (e.a > 0 && s[e.a - 1] != L' ' && !wcschr(L"_-([.", s[e.a - 1]) && s[e.a - 1] >= 0x80) x = L" " + x; if (e.b < s.size() && !wcschr(L" _-)].,", s[e.b])) x += L" "; s.replace(e.a, e.b - e.a, x); for (size_t at = e.a; e.range;) { wstr h = s.substr(0, at); Epi q = FindEpi(h); if (!q.range) break; wstr y = Pad(q.from, wd) + (t.t[0].empty() ? L"-" : t.t[0]) + Pad(q.to, wd) + (t.n[1] && (q.unit.empty() || wcschr(L"화장회話章回话", q.unit[0])) ? L"" : q.unit); s.replace(q.a, q.b - q.a, y); at = q.a; } }  // 본편 1-200 외전 1-12 처럼 여럿이면 앞의 것도
+    case OP_EPISODE: { wstr was = s; bool done = t.n[2] && !HyphenDone(s, t.n[2]) && CutDone(s); Epi e = FindEpi(s); if (e.from >= 0 && !e.range && AllOf(Trim(s.substr(0, e.a)))) { if (done && t.n[2] == 1) s = s.substr(0, e.b) + L" 완" + (e.b < s.size() ? L" " + Trim(s.substr(e.b)) : wstr()); return s; } auto wide = [&](const wstr& u) { return !t.n[4] || u.empty() || !wcschr(L"권巻集부", u[0]) ? t.n[0] : std::min(t.n[0], u[0] == L'부' ? 1 : t.n[4] == 1 ? 2 : 1); }; if (e.from >= 0) { int wd = wide(e.unit); wstr u = t.n[1] && (e.unit.empty() || wcschr(L"화장회話章回话", e.unit[0])) ? L"" : e.unit, x = Pad(e.from, wd); if (e.range) x += (t.t[0].empty() ? L"-" : t.t[0]) + Pad(e.to, wd); x += u; if (done && t.n[2] == 1) { x += L" 완"; done = false; } if (e.a > 0 && s[e.a - 1] != L' ' && !wcschr(L"_-([.", s[e.a - 1]) && s[e.a - 1] >= 0x80) x = L" " + x; if (e.b < s.size() && !wcschr(L" _-)].,", s[e.b])) x += L" "; s.replace(e.a, e.b - e.a, x); for (size_t at = e.a; e.range;) { wstr h = s.substr(0, at); Epi q = FindEpi(h); if (!q.range) break; wd = wide(q.unit); wstr y = Pad(q.from, wd) + (t.t[0].empty() ? L"-" : t.t[0]) + Pad(q.to, wd) + (t.n[1] && (q.unit.empty() || wcschr(L"화장회話章回话", q.unit[0])) ? L"" : q.unit); s.replace(q.a, q.b - q.a, y); at = q.a; } }  // 본편 1-200 외전 1-12 처럼 여럿이면 앞의 것도
         if (Trim(s).empty()) return was; if (done && t.n[2] == 1) s = Trim(s) + L" 완"; return s; }
     case OP_TAIL: { static const wchar_t* const k[] = {L"", L"_검", L"_完_검", L"_19禁_검", L""}; int c = std::max(0, std::min(5, t.n[0])); return c == 0 ? s : Tail(s, c == 5 ? Expand(t.t[0], w, no) : wstr(k[c]), t.n[2] != 0); }
     case OP_DATE: return FixDates(s, t.t[0].empty() ? L"YYYY-MM-DD" : t.t[0], t.n[0]);
@@ -236,13 +342,14 @@ static void DoMatch(const Step& t, std::vector<Work>& w, const std::vector<int>&
 
 // ---------------------------------------------------------------- 전체
 int NeedMeta(const std::vector<Step>& v) {
-    int m = 0; for (auto& s : v) { if (!s.on) continue; if (s.op == OP_EXT && s.n[0] == 5) m |= META_EXT; if ((s.op == OP_EPISODE || s.op == OP_TAIL) && s.n[3]) m |= s.n[3] == 2 ? META_EPI | META_EPIALL : META_EPI; for (auto& t : s.t) { if (t.find(L"{찍은날") != wstr::npos) m |= META_SHOT; if (t.find(L"{가로") != wstr::npos || t.find(L"{세로") != wstr::npos) m |= META_SIZE; if (t.find(L"{카메라") != wstr::npos) m |= META_CAM; if (t.find(L"{가수") != wstr::npos || t.find(L"{곡명") != wstr::npos || t.find(L"{앨범") != wstr::npos || t.find(L"{트랙") != wstr::npos) m |= META_MUSIC; } } return m;
+    int m = 0; for (auto& s : v) { if (!s.on) continue; if (s.op == OP_EXT && s.n[0] == 5) m |= META_EXT; if (s.op == OP_NOVEL) m |= META_EPI; if ((s.op == OP_EPISODE || s.op == OP_TAIL) && s.n[3]) m |= s.n[3] == 2 ? META_EPI | META_EPIALL : META_EPI; for (auto& t : s.t) { if (t.find(L"{찍은날") != wstr::npos) m |= META_SHOT; if (t.find(L"{가로") != wstr::npos || t.find(L"{세로") != wstr::npos) m |= META_SIZE; if (t.find(L"{카메라") != wstr::npos) m |= META_CAM; if (t.find(L"{가수") != wstr::npos || t.find(L"{곡명") != wstr::npos || t.find(L"{앨범") != wstr::npos || t.find(L"{트랙") != wstr::npos) m |= META_MUSIC; } } return m;
 }
 void MakeNames(std::vector<NameFile>& f, const std::vector<Step>& steps, const DirNames& all, int clash) {
     std::vector<Work> w(f.size()); for (size_t i = 0; i < f.size(); ++i) { w[i].f = &f[i]; w[i].total = f.size(); wstr n = Nfc(f[i].name); if (f[i].hand && f[i].on) n = f[i].handName; Split(n, f[i].isDir, w[i].s, w[i].e); w[i].skip = !f[i].on || f[i].hand; }
     for (auto& t : steps) {
         wstr why; if (!t.on || !StepOk(t, why)) continue; std::vector<int> v; for (size_t i = 0; i < w.size(); ++i) if (!w[i].skip && w[i].bad.empty() && CondOk(t, w[i])) v.push_back((int)i);
         if (t.op == OP_LIST) { DoList(t, w, v); continue; } if (t.op == OP_MATCH) { DoMatch(t, w, v); continue; }
+        if (t.op == OP_NOVEL) { for (int i : v) if (!w[i].f->isDir) w[i].s = FillEpi(w[i].s, 1, w[i], L" "); v.erase(std::remove_if(v.begin(), v.end(), [&](int i) { return !w[i].bad.empty(); }), v.end()); DoFormat(t, w, v); continue; }
         if ((t.op == OP_EPISODE || t.op == OP_TAIL) && t.n[3] && t.scope != 1) for (int i : v) if (!w[i].f->isDir) w[i].s = FillEpi(w[i].s, t.n[3], w[i], t.op == OP_TAIL && w[i].s.find(L' ') == wstr::npos ? L"_" : L" ");
         Step q = t; std::unordered_map<wstr, int> wide; if (t.op == OP_EPISODE && !t.n[0]) for (int i : v) { Epi e = FindEpi(w[i].s); if (e.from >= 0) { int& x = wide[w[i].f->dir]; x = std::max({x, 2, (int)std::to_wstring(e.to).size()}); } }  // 자동: 같은 폴더에서 가장 긴 회차에 맞춤
         std::unordered_map<wstr, long long> cnt, pair; long long no = 0; bool twin = (t.op == OP_NUMBER || t.op == OP_TEMPLATE) && t.n[6], each = (t.op == OP_NUMBER || t.op == OP_TEMPLATE) && t.n[4];
@@ -256,7 +363,7 @@ void MakeNames(std::vector<NameFile>& f, const std::vector<Step>& steps, const D
     for (auto& g : by) {
         std::unordered_set<wstr> used; auto a = all.find(g.first); if (a != all.end()) used = a->second; std::vector<int> go;
         for (int i : g.second) {
-            NameFile& x = f[i]; x.msg.clear(); x.out = x.name; if (!x.on) { x.st = NS_OFF; continue; } x.st = NS_SAME; if (!w[i].bad.empty()) { x.st = NS_BAD; x.msg = w[i].bad; continue; }
+            NameFile& x = f[i]; x.msg.clear(); x.out = x.name; if (!x.on) x.who.clear(); if (!x.on) { x.st = NS_OFF; continue; } x.st = NS_SAME; if (!w[i].bad.empty()) { x.st = NS_BAD; x.msg = w[i].bad; continue; }
             wstr n = w[i].s.empty() && !w[i].e.empty() ? wstr() : w[i].full(); bool fix = x.hand; for (auto& t : steps) fix |= t.on && t.op == OP_FIX && t.n[0]; if (n == x.name || (!fix && n == Nfc(x.name))) continue; wstr b = BadName(n); if (!b.empty()) { x.st = NS_BAD; x.msg = b; if (!n.empty()) x.out = n; continue; } x.out = n; x.st = NS_CHANGE; go.push_back(i);
         }
         if (clash == 2) for (bool again = true; again;) {  // 겹치는 것은 그대로 두고, 그 때문에 새로 겹치는 것이 없을 때까지 봄
@@ -265,7 +372,7 @@ void MakeNames(std::vector<NameFile>& f, const std::vector<Step>& steps, const D
         for (int i : go) used.erase(LowerText(f[i].name));  // 비워질 이름은 다른 파일이 쓸 수 있음
         for (int i : go) {
             NameFile& x = f[i]; if (used.insert(LowerText(x.out)).second) continue; wstr s, e; Split(x.out, x.isDir, s, e); wstr n; int k = 2; do { n = s + (clash == 1 ? L"_" + std::to_wstring(k) : L" (" + std::to_wstring(k) + L")") + (e.empty() ? L"" : L"." + e); ++k; } while (used.count(LowerText(n))); used.insert(LowerText(n));
-            if (n == x.name) { x.out = x.name; x.st = NS_SAME; continue; } x.out = n; x.st = n.size() > 255 ? NS_BAD : NS_NUMBER; x.msg = n.size() > 255 ? L"이름이 너무 김 (255자까지)" : L"이름이 겹쳐 번호를 붙임";
+            if (n == x.name) { x.out = x.name; x.st = NS_SAME; continue; } x.out = n; x.st = n.size() > 255 ? NS_BAD : NS_NUMBER; x.msg = n.size() > 255 ? L"이름이 너무 김 (255자까지)" : L"이름이 겹쳐 번호를 붙임"; if (x.st == NS_NUMBER) { wstr z; for (auto& q : LostText(x.name, x.out)) AddTo(z, x.name.substr(q.first, q.second - q.first), L", "); if (!z.empty()) x.msg += L" · 없어지는 글자가 있어 다른 작품일 수 있음: " + z; }
         }
     }
 }
@@ -275,11 +382,12 @@ Step NewStep(int op) {
     Step s; s.op = op; switch (op) { case OP_SHIFT: s.n[2] = 1; s.n[1] = 1; s.t[1] = L" "; break; case OP_REMOVE: s.n[0] = RM_TEXT; break; case OP_TIDY: s.n[0] = 1; s.n[2] = 1; break; case OP_NUMBER: s.n[0] = 1; s.n[1] = 1; s.n[2] = 3; s.n[3] = 1; s.t[0] = L" "; break; case OP_PAD: s.n[0] = 3; s.n[2] = 2; break;
     case OP_EPISODE: s.n[1] = 1; s.n[2] = 1; s.t[0] = L"-"; break; case OP_TAIL: s.n[0] = s.n[2] = s.n[3] = 1; break; case OP_DATE: s.t[0] = L"YYYY-MM-DD"; break; case OP_TEMPLATE: s.t[0] = L"{폴더} {번호:3}"; break; case OP_SPLIT: s.t[0] = L" - "; s.t[1] = L"{2} - {1}"; break; case OP_FIX: s.n[0] = s.n[1] = s.n[2] = s.n[3] = 1; s.scope = 2; break; } return s;
 }
+const wchar_t kNovelExt[] = L"txt, epub, zip, 7z, rar, cbz, cbr, pdf, hwp, hwpx, docx, doc, odt, rtf, mobi, azw, azw3, fb2, md, cap";
 std::vector<Step> NovelSteps() {
-    std::vector<Step> v; for (int o : {OP_FIX, OP_REGEX, OP_REMOVE, OP_TIDY, OP_EPISODE, OP_REMOVE, OP_TIDY}) { Step s = NewStep(o); s.condK = CK_EXT; s.condT = L"txt, epub, zip, pdf, hwp, hwpx, docx, md"; if (o == OP_REMOVE) { s.n[0] = v.size() < 4 ? RM_COPY : RM_BRACKET; if (s.n[0] == RM_BRACKET) s.n[1] = 5; } if (o == OP_EPISODE) { s.n[0] = 3; s.n[3] = 1; } if (o == OP_REGEX) s.t[0] = L"\\s*@[^\\s_]+"; v.push_back(s); }  // @닉네임을 먼저 지워야 그 앞의 (1)이 끝에 와서 복사본 표시로 보임
+    std::vector<Step> v; for (int o : {OP_FIX, OP_REGEX, OP_REMOVE, OP_TIDY, OP_EPISODE, OP_REMOVE, OP_TIDY}) { Step s = NewStep(o); s.condK = CK_EXT; s.condT = kNovelExt; if (o == OP_REMOVE) { s.n[0] = v.size() < 4 ? RM_COPY : RM_BRACKET; if (s.n[0] == RM_BRACKET) s.n[1] = 6; } if (o == OP_EPISODE) { s.n[0] = 3; s.n[3] = 1; s.n[4] = 1; } if (o == OP_REGEX) s.t[0] = L"\\s*@[^\\s_]+"; v.push_back(s); }  // @닉네임을 먼저 지워야 그 앞의 (1)이 끝에 와서 복사본 표시로 보임
     return v;
 }
-bool StepOk(const Step& s, wstr& why) { if (s.op == OP_REGEX && !s.t[0].empty() && !NameRegex(s.t[0], s.n[1], &why)) return false; return true; }
+bool StepOk(const Step& s, wstr& why) { if (s.op == OP_REGEX && !s.t[0].empty() && !NameRegex(s.t[0], s.n[1], &why)) return false; if (s.op == OP_NOVEL && NovelForm(s).find(L"{작품}") == wstr::npos) { why = L"형식에 {작품}이 있어야 합니다."; return false; } return true; }
 static wstr Q(const wstr& s) { if (s.empty()) return L"(없음)"; wstr o; for (wchar_t c : s) o += c == L'\r' ? L' ' : c == L'\n' ? L',' : c; if (o.size() > 24) o = o.substr(0, 24) + L"…"; return L"'" + o + L"'"; }
 wstr StepText(const Step& s) {
     wstr r; auto N = [](int n) { return std::to_wstring(n); };
@@ -300,6 +408,7 @@ wstr StepText(const Step& s) {
     case OP_MATCH: r = s.n[0] == 0 ? L"자막 이름을 영상에 맞춤" : s.n[0] == 1 ? L"영상 이름을 자막에 맞춤" : Q(s.t[0]) + L"을 " + Q(s.t[1]) + L"에 맞춤"; break;
     case OP_FIX: r = L"풀린 자모, %EA%B0%80, 깨진 한글, 금지 글자"; break;
     case OP_EXT: { static const wchar_t* const k[] = {L"소문자로", L"대문자로", L"", L"", L"없앰", L"실제 형식에 맞춤"}; r = s.n[0] == 2 ? Q(s.t[0]) + L"(으)로 바꿈" : s.n[0] == 3 ? Q(s.t[0]) + L"을 끝에 붙임" : k[std::max(0, std::min(5, s.n[0]))]; break; }
+    case OP_NOVEL: r = NovelForm(s); break;
     case OP_REGEX: r = s.t[0].empty() ? L"찾을 규칙을 적으세요" : Q(s.t[0]) + L" → " + Q(s.t[1]); break;
     }
     if (s.condK && !s.condT.empty()) r += L" · 조건 있음"; return r;
