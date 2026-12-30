@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>야문 파일 정리기 2.2 사용 설명서</title>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>야문 파일 정리기 2.3 사용 설명서</title>
 <style>
 :root{--ink:#1f2937;--sub:#566072;--line:#d5dcea;--ac:#2b5cc4;--acs:#e4ecfb;--gr:#1c7552;--grs:#e0f3e9;--bg:#eef1f8;--paper:#fff;--soft:#f4f7fc;--warn:#8f4708;--warnbg:#fdf1e2}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "맑은 고딕","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
@@ -30,7 +30,7 @@ details{border:1px solid var(--line);border-radius:9px;margin:8px 0;background:#
 <b class="r">파일명 일괄 변경</b><a href="#ren">네 단계로 끝내기</a><a href="#jobs">열세 가지 작업</a><a href="#novel">소설 이름 형식 맞추기</a><a href="#split">작가·작품 폴더로 나누기</a><a href="#mix">두 기능 함께 쓰기</a><a href="#rencase">이럴 때는 이렇게</a><a href="#renmore">더 자세히</a>
 <b>함께 쓰는 것</b><a href="#undo">되돌리기</a><a href="#key">단축키</a><a href="#faq">자주 묻는 것</a><a href="#etc">옵션과 그 밖</a><a href="#license">라이선스와 출처</a></nav>
 <main>
-<section id="start"><h1>야문 파일 정리기 2.2</h1>
+<section id="start"><h1>야문 파일 정리기 2.3</h1>
 <p class="lead">두 가지 일을 합니다. 맨 윗줄 왼쪽의 단추로 오갑니다. Windows 10·11 (64비트)</p>
 <div class="two">
 <a class="card d" href="#dup"><strong>중복 정리</strong>같은 파일을 찾아 치웁니다. 이름이 달라도 내용을 읽어 찾습니다.<ol><li>폴더 넣기</li><li>검사 시작</li><li>확인하고 옮기기</li></ol></a>
@@ -41,7 +41,7 @@ details{border:1px solid var(--line);border-radius:9px;margin:8px 0;background:#
 
 <section class="dup"><h2 id="dup">중복 정리</h2><p class="lead">흩어진 같은 파일을 찾아, 하나만 남기고 나머지를 치웁니다.</p>
 <h3>다섯 단계로 끝내기</h3>
-<div class="shot">{{m_list}}<span class="n" style="left:30.22%;top:8.29%">1</span><span class="n" style="left:95.68%;top:12.33%">2</span><span class="n" style="left:-0.43%;top:36.06%">3</span><span class="n" style="left:81.29%;top:13.82%">4</span><span class="n" style="left:92.59%;top:92.86%">5</span></div>
+<p><b>v2.3 안내:</b> 아래 그림은 이전 화면 예시입니다. 현재 화면은 색상과 배치를 유지하되 선택 도구와 처리 상태 표시가 보강되었습니다.</p><div class="shot">{{m_list}}<span class="n" style="left:30.22%;top:8.29%">1</span><span class="n" style="left:95.68%;top:12.33%">2</span><span class="n" style="left:-0.43%;top:36.06%">3</span><span class="n" style="left:81.29%;top:13.82%">4</span><span class="n" style="left:92.59%;top:92.86%">5</span></div>
 <ol class="steps"><li><span class="n">1</span><div><b>폴더를 끌어다 놓습니다.</b> 여러 개를 놓아도 됩니다. 서로 다른 폴더에 흩어진 중복도 찾습니다.</div></li><li><span class="n">2</span><div><b><span class="btn go">검사 시작</span>을 누릅니다.</b> 찾기만 합니다. 끝나면 [다시 검사]로 바뀝니다.</div></li><li><span class="n">3</span><div><b>체크된 파일이 치울 파일입니다.</b> 확실한 것만 자동으로 체크됩니다. 묶음마다 <span class="bd g">남김</span> 파일이 하나는 꼭 남습니다.</div></li><li><span class="n">4</span><div><b>줄을 누르면 오른쪽에서 비교됩니다.</b> 맨 위가 남길 파일, 아래가 지금 누른 파일입니다.</div></li><li><span class="n">5</span><div><b><span class="btn go">보관 폴더로 옮기기</span>를 누릅니다.</b> 지우는 것이 아니라 한곳에 모아 둡니다. 며칠 써 보고 괜찮으면 그 폴더를 비우세요.</div></li></ol>
 
 <h3 id="badge">판정 읽는 법</h3>
@@ -56,7 +56,7 @@ details{border:1px solid var(--line);border-radius:9px;margin:8px 0;background:#
 <div><b>다른 폴더로 이동</b>원하는 곳에 모을 때<span class="to">원래 폴더 → 고른 폴더</span>원래 자리: 없어짐<br>되돌리기: 됨</div>
 <div><b>다른 폴더로 복사</b>한 벌 더 만들 때<span class="to">원래 폴더 ＋ 고른 폴더</span>원래 자리: 그대로<br>되돌리기: 필요 없음</div>
 <div><b>탐색기에 붙여넣기</b>탐색기로 넣을 때<span class="to">탐색기에서 Ctrl+V</span>원래 자리: 그대로<br>복사만 됨</div></div>
-<p><b>어디서 누르나:</b> 보관 폴더로 옮기기는 아랫줄 오른쪽 끝, 나머지 셋은 아랫줄 <span class="btn ">다른 폴더로</span>나 줄에서 <b>오른쪽 단추</b>를 누르면 나옵니다.</p>
+<p><b>어디서 누르나:</b> 정리하기 (보관)는 아랫줄 오른쪽 끝, 나머지 셋은 아랫줄 <span class="btn ">다른 폴더로</span>나 줄에서 <b>오른쪽 단추</b>를 누르면 나옵니다.</p>
 <div class="menu" role="img" aria-label="오른쪽 단추 메뉴 모양"><div>파일 열기</div><div>탐색기에서 보기</div><div>이름 바꾸기… <span>F2</span></div><div>글자로 복사 <span>▸</span></div><hr><div class="hi">고른 5개를 다른 폴더로 이동…</div><div class="hi">고른 5개를 다른 폴더로 복사…</div><div class="hi">고른 5개를 탐색기에 붙여넣기용으로 복사 <span>Ctrl+C</span></div><hr><div>이 파일을 남기고 짝을 옮기기</div><div>중복 아님 (다음부터 묶지 않기)</div><div>'내려받기' 폴더 전체 <span>▸</span></div></div>
 <p class="cap"><b>체크한 줄</b>에서 누르면 '고른 5개를'처럼 체크한 전체에, <b>체크하지 않은 줄</b>에서 누르면 '이 파일을'로 바뀌어 그 하나에만 적용됩니다.</p>
 <p>이동과 복사는 실행하기 전에 보내는 곳, 받는 곳, 원래 자리가 어떻게 되는지를 보여 줍니다. '원래 폴더 모양대로 나누어 넣기'를 켜면 폴더 구조를 살려 넣습니다.</p>
@@ -85,12 +85,19 @@ details{border:1px solid var(--line);border-radius:9px;margin:8px 0;background:#
 <details><summary>남길 파일을 정하는 차례</summary><div>
 <ol><li>'보호' 폴더의 파일</li><li>윈도우에서 제대로 열 수 있는 이름, 진짜 확장자를 가진 파일 (확장자가 없거나 .bak·.tmp인 것은 뒤로)</li><li>이름 끝에 (1)·복사본·copy가 붙지 않은 파일</li><li>내려받기 폴더보다 정리해 둔 폴더의 파일</li><li>글은 나중에 고친 파일, 그 밖에는 폴더가 얕고 오래된 파일</li></ol>
 <p>[옵션]의 '남길 파일'에서 최근 파일, 오래된 파일 등으로 바꿀 수 있습니다.</p></div></details>
-<details><summary>[고르기] 단추 — 한꺼번에 고르기</summary><div><table><tr><th>메뉴</th><th>하는 일</th></tr>
-<tr><td>자동 추천대로 고르기</td><td>처음 상태로 되돌립니다.</td></tr><tr><td>모두 풀기</td><td>아무것도 고르지 않은 상태로 만듭니다.</td></tr>
-<tr><td>더 고르기: 풀어 둔 압축</td><td>이미 풀어 놓은 압축 파일을 고릅니다.</td></tr>
-<tr><td>더 고르기: 99% 이상 같은 문서</td><td>글자 몇 개나 문장부호만 다른 txt를 고릅니다.</td></tr>
-<tr><td>더 고르기: 회차가 들어가는 것</td><td>이름의 회차가 더 긴 파일에 들어가는 것(1-23과 1-44)을 고릅니다. 본문은 다를 수 있습니다.</td></tr>
-<tr><td>지금 보이는 묶음만</td><td>찾기나 종류로 추린 묶음에만 적용합니다.</td></tr></table>
+<details open><summary>[일괄 선택] — 전체와 현재 조건을 구분</summary><div>
+<p>체크는 <b>정리 예정</b>, 체크하지 않은 것은 <b>보존</b>입니다. 보호 파일은 선택할 수 없습니다. 목록에는 판정에 맞는 파일뿐 아니라 비교할 짝도 함께 보이며, 조건에 직접 맞지 않는 짝은 ‘조건 밖’으로 표시됩니다.</p>
+<table><tr><th>메뉴</th><th>하는 일</th></tr>
+<tr><td>전체 검사 결과 → 완전히 동일한 파일만 선택</td><td>기존 체크를 해제한 뒤 안전한 완전 동일 파일만 선택합니다.</td></tr>
+<tr><td>본문 동일한 안전 문서만 선택</td><td>문서 본문의 안전 판정이 있는 파일만 선택합니다. 그림·서식·문장부호 등이 다른 후보는 자동 선택하지 않습니다.</td></tr>
+<tr><td>내용이 완전히 포함된 파일만 선택</td><td>안전하게 포함된 것으로 판정한 파일만 선택합니다.</td></tr>
+<tr><td>자동 추천으로 다시 선택 / 전체 선택 모두 해제</td><td>전체 검사 결과를 다시 추천 상태로 선택하거나 모두 해제합니다.</td></tr>
+<tr><td>현재 결과 모두 선택 / 현재 결과 모두 해제</td><td>현재 조건에 직접 맞는 파일에만 적용합니다. 스크롤 아래까지 적용되고 다른 조건의 체크는 그대로입니다.</td></tr>
+<tr><td>선택 파일 보기</td><td>필터를 풀고 전체 정리 대상과 비교할 짝을 다시 표시합니다.</td></tr>
+<tr><td>고급 선택</td><td>풀어 둔 압축, 99% 이상 같은 문서, 이름의 회차만 겹치는 파일을 추가로 선택할 수 있습니다. 확인 경고가 표시됩니다.</td></tr>
+</table>
+<p>필터를 바꿔도 체크 상태는 자동으로 바뀌지 않습니다. 조건 밖의 선택 파일이 있으면 실제 정리·이동·복사 전에 <b>전체 선택 / 현재 조건만 / 취소</b> 중 고르는 창이 나옵니다. 정리 전 취소해도 파일과 체크 상태는 그대로입니다. 현재 조건만 정리하면 나머지 체크는 유지하되, 더 이상 중복이 아닌 파일은 결과에서 제외됩니다.</p>
+<p>정리하기 (보관)는 휴지통 삭제가 아닙니다. 보관 폴더로 옮기고, 이후 [일괄 선택 → 보관 파일 관리]에서 열거나 휴지통으로 보낼 수 있습니다. 보관 상태에서는 원래 위치로 되돌릴 수 있습니다.</p>
 </div></details>
 <details><summary>소설·문서를 비교하는 법</summary><div><ul><li><b>txt·cap·md·epub·docx·hwp·hwpx·odt·pdf</b>의 본문을 읽어 비교합니다. 확장자가 달라도 찾습니다.</li><li>저장 방식(UTF-8·ANSI·UTF-16 등), 줄바꿈, 띄어쓰기가 달라도 같은 글로 봅니다.</li><li><b>문장부호나 기호, 숫자만 다른 글</b>은 묶어서 보여 주되 자동으로 고르지 않습니다. 가계부나 메모처럼 기호 하나가 뜻을 바꿀 수 있기 때문입니다.</li><li>중국어 번체와 간체를 맞춰 비교합니다. 원문과 번역본은 다른 글로 봅니다.</li><li>txt와 hwp·pdf·epub처럼 형식이 다르면, 본문이 같아도 그림과 서식이 다를 수 있어 보여 주기만 합니다.</li><li>암호 문서, 글자가 없는 스캔 PDF, doc·rtf·mobi는 완전히 똑같은 파일만 찾습니다.</li></ul>
 <h4>얼마나 달라도 같은 문서로 보나</h4>
@@ -201,7 +208,7 @@ details{border:1px solid var(--line);border-radius:9px;margin:8px 0;background:#
 <tr><td>지난 결과와 기억 파일</td><td>저장된 결과, 다시 검사할 때 쓰는 기억, 알아낸 작가 이름</td><td>설정, '중복 아님' 표시</td></tr>
 <tr><td>'중복 아님' 표시</td><td>묶지 않기로 한 기억</td><td>설정, 지난 결과</td></tr><tr><td>모두</td><td>위 세 가지</td><td>아래 참고</td></tr></table>
 <div class="note">어떤 초기화도 <b>내 파일, 보관 폴더에 옮겨 둔 파일, 정리 기록</b>은 건드리지 않습니다. 초기화한 뒤에도 [되돌리기]를 할 수 있습니다.</div>
-<h4>지난 정리 비우기 (휴지통으로)</h4><p>옮긴 날짜별로 골라, 옮겨 둔 파일과 그 기록을 함께 윈도우 휴지통으로 보냅니다. 그 뒤에는 [되돌리기]를 할 수 없지만, 휴지통을 비우기 전에는 휴지통에서 꺼낼 수 있습니다. 공간은 휴지통을 비워야 생깁니다.</p></div></details>
+<h4>보관 파일 휴지통으로 보내기</h4><p>옮긴 날짜별로 골라, 옮겨 둔 파일과 그 기록을 함께 윈도우 휴지통으로 보냅니다. 그 뒤에는 [되돌리기]를 할 수 없지만, 휴지통을 비우기 전에는 휴지통에서 꺼낼 수 있습니다. 공간은 휴지통을 비워야 생깁니다.</p></div></details>
 <details><summary>특이한 이름과 맥에서 온 파일</summary><div><ul><li>끝이 점이나 공백인 이름, CON·NUL 같은 금지 이름, 깨진 글자가 든 이름도 찾고 옮기고 되돌립니다. 탐색기에서 지워지지 않던 파일도 됩니다.</li><li>보관 폴더 안에서는 탐색기로 다룰 수 있는 이름으로 고쳐 두고, 되돌릴 때 원래 이름을 살립니다.</li><li>이름에서 글 방향을 뒤집어 확장자를 속이는 글자는 □로 표시합니다.</li><li>맥에서 온 파일의 풀린 자모(ㅎㅏㄴㄱㅡㄹ)는 이름과 본문 모두 합쳐서 비교합니다. <code>.DS_Store</code>, <code>._파일</code>, <code>__MACOSX</code>는 비교하지 않습니다.</li></ul></div></details>
 <details><summary>안전 장치</summary><div><ul><li>파일을 바로 지우는 기능이 없습니다. 옮기거나 휴지통으로 보냅니다.</li><li>묶음마다 적어도 한 파일은 반드시 남습니다.</li><li>옮기기 바로 전에 옮길 파일과 남을 파일이 검사한 때 그대로인지 다시 확인하고, 바뀌었으면 건너뜁니다.</li><li>다른 드라이브로 옮길 때는 복사한 내용이 원본과 같은지 확인한 뒤에 원본을 치웁니다.</li><li>옮기기 전에 먼저 기록을 남기므로, 중간에 꺼져도 되돌릴 수 있습니다.</li><li>윈도우 폴더와 프로그램 설치 폴더는 검사하지 않습니다.</li><li>PC에 내려받지 않은 클라우드 파일은 건너뜁니다.</li><li>인터넷을 쓰지 않습니다.</li></ul></div></details>
 <details><summary>앱이 만드는 파일</summary><div><table><tr><th>이름</th><th>쓰임</th></tr><tr><td>YamoonFileCleaner.ini</td><td>설정과 폴더 목록</td></tr><tr><td>YamoonFileCleaner_지난결과 (폴더)</td><td>최근 검사 결과 20개까지 (지워도 됩니다)</td></tr><tr><td>YamoonFileCleaner.cache</td><td>다시 검사할 때 빠르게 하는 기억 (지워도 됩니다)</td></tr><tr><td>YamoonFileCleaner_중복아님.txt</td><td>'중복 아님'으로 표시한 짝</td></tr><tr><td>YamoonFileCleaner_작가.txt</td><td>이름을 바꾸며 알아낸 작가 이름 (지워도 됩니다)</td></tr><tr><td>YamoonFileCleaner_이름조합.txt</td><td>저장한 이름 바꾸기 조합</td></tr><tr><td>되돌리기 기록 (폴더)</td><td>바꾼 이름과 다른 폴더로 이동한 기록. 지우면 그 작업은 되돌릴 수 없습니다.</td></tr><tr><td>야문 파일 정리기 - 옮긴 중복 파일</td><td>옮겨 둔 파일. 필요한 것이 없는지 확인하고 지우세요.</td></tr></table></div></details>

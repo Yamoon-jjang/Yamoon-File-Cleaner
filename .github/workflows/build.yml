@@ -3,7 +3,7 @@ name: Build Yamoon File Cleaner (Windows)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, v2.3-verify]
     paths-ignore:
       - 'README.md'
       - 'docs/screenshots/**'
@@ -30,6 +30,7 @@ jobs:
         run: |
           sh build.sh
           sh tests/build_cli.sh
+          x86_64-w64-mingw32-g++-win32 -O2 -std=c++17 -static tests/dup_select_test.cpp -o out/dup_select_test.exe
       - name: Check the executable (imports, security flags, version info, no packing)
         run: |
           set -e
@@ -46,6 +47,7 @@ jobs:
       - name: Assemble portable folder
         run: |
           set -e
+          python3 docs/make_manual.py
           mkdir -p "pkg/야문 파일 정리기"
           cp out/YamoonFileCleaner.exe "dist/사용 설명서.html" dist/README.txt dist/THIRD_PARTY_NOTICES.txt "pkg/야문 파일 정리기/"
           cp LICENSE "pkg/야문 파일 정리기/LICENSE.txt"
@@ -62,6 +64,7 @@ jobs:
           path: |
             out/scan_cli.exe
             out/name_test.exe
+            out/dup_select_test.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -75,6 +78,9 @@ jobs:
         with:
           name: scan-cli
           path: out
+      - name: Selection scope and preservation rules
+        shell: cmd
+        run: out\dup_select_test.exe
       - name: Find, move and undo on real Windows
         run: python tests/check_windows.py out/scan_cli.exe
       - name: Rename, move, copy and undo on real Windows

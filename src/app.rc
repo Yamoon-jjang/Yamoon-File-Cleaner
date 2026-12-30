@@ -3,8 +3,8 @@
 1 ICON "app.ico"
 1 RT_MANIFEST "app.manifest"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 2,2,0,BUILD_NO
-PRODUCTVERSION 2,2,0,BUILD_NO
+FILEVERSION 2,3,0,BUILD_NO
+PRODUCTVERSION 2,3,0,BUILD_NO
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -15,8 +15,8 @@ BEGIN
       VALUE "CompanyName", "야문 짱"
       VALUE "FileDescription", "야문 파일 정리기"
       VALUE "ProductName", "야문 파일 정리기"
-      VALUE "FileVersion", "2.2.0"
-      VALUE "ProductVersion", "2.2.0"
+      VALUE "FileVersion", "2.3.0"
+      VALUE "ProductVersion", "2.3.0"
       VALUE "InternalName", "YamoonFileCleaner"
       VALUE "OriginalFilename", "YamoonFileCleaner.exe"
       VALUE "LegalCopyright", "Copyright (C) 2026 야문 짱. 야문 짱 & Claude 협동작."
@@ -79,4 +79,14 @@ BEGIN
   LTEXT "", 102, 10, 108, 340, 96, SS_NOPREFIX
   DEFPUSHBUTTON "", IDOK, 216, 214, 72, 15
   PUSHBUTTON "", IDCANCEL, 294, 214, 56, 15
+END
+
+204 DIALOGEX 0, 0, 350, 145
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+FONT 9, "맑은 고딕", 400, 0, 129
+BEGIN
+  LTEXT "", 101, 12, 10, 326, 99, SS_NOPREFIX
+  PUSHBUTTON "", 201, 12, 117, 104, 18
+  PUSHBUTTON "", 202, 123, 117, 133, 18
+  DEFPUSHBUTTON "취소", IDCANCEL, 263, 117, 75, 18
 END
