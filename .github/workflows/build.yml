@@ -117,3 +117,5 @@ jobs:
           else
             gh release create "$TAG" "$ZIP" --target "$GITHUB_SHA" --title "야문 파일 정리기 ${TAG}" --notes-file "$NOTES"
           fi
+
+# Retry v2.3 verification after runner queue delay; application source unchanged.
