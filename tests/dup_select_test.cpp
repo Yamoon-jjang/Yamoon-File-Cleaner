@@ -71,5 +71,59 @@ int main() {
     std::vector<char> half(b.items.size(),0); for (int i=1;i<=5000;++i) half[i]=1;
     Apply(b,half,SafeAll,false); assert(chosen(b).size()==5000 && SelectedItems(b,&half).empty());
     Apply(b,half,ExactOnly,true); assert(chosen(b).size()==10000 && SelectedItems(b,&half).size()==5000);
-    std::cout<<"Selection tests passed (mixed groups, protections, scope, reset, 10000 items)\n";
+    // Four and three file groups: an existing check in each, then select the rest.
+    Result m4; Group g4, g3, g2;
+    add(m4,g4,R_KEEP,-1); add(m4,g4,R_EXACT,0,true); add(m4,g4,R_NEAR,0); add(m4,g4,R_NAME,0);
+    add(m4,g3,R_KEEP,-1); add(m4,g3,R_EXACT,4,true); add(m4,g3,R_NEAR,4);
+    add(m4,g2,R_KEEP,-1); add(m4,g2,R_NEAR,7);
+    m4.groups.push_back(std::move(g4)); m4.groups.push_back(std::move(g3)); m4.groups.push_back(std::move(g2));
+    m4.items[1].sel = m4.items[5].sel = true;
+    std::vector<char> selectedView(m4.items.size(),0); selectedView[1]=selectedView[5]=1;
+    auto narrow = PlanExceptKeeper(m4,selectedView,false); assert(narrow.add.empty());
+    auto rest = PlanExceptKeeper(m4,selectedView,true);
+    assert(rest.groups==2 && rest.outside==3 && rest.review==3 && rest.nameOnly==1);
+    assert((rest.add==std::vector<int>{2,3,6}));
+    // Preview/cancel must not alter any existing checks.
+    assert((chosen(m4)==std::vector<int>{1,5}));
+    ApplyExceptKeeper(m4,rest); assert((chosen(m4)==std::vector<int>{1,2,3,5,6}));
+    assert(PlanExceptKeeper(m4,selectedView,true).add.empty());
+    std::vector<char> onlyOne(m4.items.size(),0); onlyOne[8]=1;
+    auto more=PlanExceptKeeper(m4,onlyOne,false); assert((more.add==std::vector<int>{8}) && more.outside==0);
+    ApplyExceptKeeper(m4,more); assert(!m4.items[0].sel && !m4.items[4].sel && !m4.items[7].sel);
+    // Clear, then reselect all groups, without requiring prior checks.
+    Apply(m4,full(m4),SafeAll,false); auto again=PlanExceptKeeper(m4,full(m4),true);
+    assert(again.groups==3 && again.add.size()==6); ApplyExceptKeeper(m4,again); assert(chosen(m4).size()==6);
+
+    // A selected keeper means user's preservation choice is ambiguous: leave entire group as-is.
+    Result k; Group kg; add(k,kg,R_KEEP,-1); add(k,kg,R_NEAR,0); add(k,kg,R_EXACT,0,true);
+    k.groups.push_back(std::move(kg)); k.items[0].sel=true;
+    auto kp=PlanExceptKeeper(k,full(k),true); assert(kp.add.empty() && kp.skippedGroups==1 && (chosen(k)==std::vector<int>{0}));
+
+    // Protected, separately shot, different, program parts, folder groups, and standalone unpacked.
+    Result e; Group eg, folder, unpacked;
+    add(e,eg,R_KEEP,-1,false,true); add(e,eg,R_NEAR,0,false,true);
+    add(e,eg,R_NEAR,0); e.items.back().otherShot=true;
+    add(e,eg,R_DIFF,0); add(e,eg,R_EXACT,0,false);
+    add(e,eg,R_SAME,0,false); e.items.back().note=L"프로그램 폴더 안";
+    add(e,eg,R_EXACT,3,true); // descendant of an explicitly different item
+    add(e,eg,R_NEAR,0); add(e,eg,R_EXACT,7,true); // valid chain across a near link
+    add(e,folder,R_KEEP,-1); add(e,folder,R_EXACT,9,true); folder.dirs={L"a",L"b"};
+    add(e,unpacked,R_UNPACKED,-1);
+    e.groups.push_back(std::move(eg)); e.groups.push_back(std::move(folder)); e.groups.push_back(std::move(unpacked));
+    auto ep=PlanExceptKeeper(e,full(e),true);
+    assert((ep.add==std::vector<int>{7,8}) && ep.review==2 && ep.skippedGroups==2 && ep.excluded==6);
+    ApplyExceptKeeper(e,ep); assert((chosen(e)==std::vector<int>{7,8}));
+    // Scope applies to files, not just visible group headers, unless wholeGroup was requested.
+    Apply(e,full(e),SafeAll,false); std::vector<char> scoped(e.items.size(),0); scoped[8]=1;
+    ep=PlanExceptKeeper(e,scoped,false);
+    assert((ep.add==std::vector<int>{8}) && ep.review==0 && ep.outside==0);
+    // Broken base links and cycles cannot select files without a real surviving reference.
+    Result bad; Group badg; add(bad,badg,R_KEEP,-1); add(bad,badg,R_NEAR,2); add(bad,badg,R_NEAR,1); add(bad,badg,R_NEAR,99);
+    bad.groups.push_back(std::move(badg));
+    auto bp=PlanExceptKeeper(bad,full(bad),true); assert(bp.add.empty() && bp.excluded==3);
+    // Long lists: no reliance on scrolling, visibility, or group size.
+    Apply(b,full(b),SafeAll,false); auto big=PlanExceptKeeper(b,full(b),true);
+    assert(big.groups==1 && big.add.size()==10000 && big.review==0);
+    ApplyExceptKeeper(b,big); assert(chosen(b).size()==10000 && !b.items[0].sel);
+    std::cout<<"Selection tests passed (mixed groups, protections, scope, reset, group-wide selection, 10000 items)\n";
 }

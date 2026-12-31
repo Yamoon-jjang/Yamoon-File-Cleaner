@@ -86,7 +86,7 @@ static wstr RecoverText();
 
 enum Id { H_NONE, H_ADD, H_ROOTKIND, H_ROOTDEL, H_SCAN, H_UNDO, H_QOPEN, H_EXPORT, H_THEME, H_ABOUT, H_CAT, H_SUB, H_NEAR, H_KEEP, H_NAME, H_QUAR, H_MIN, H_PROG,
           H_TAB, H_VIEW, H_PICK, H_ROW, H_CHECK, H_OPENDIR, H_MOVE, H_SB, H_SPLIT, H_ROOTS, H_PV, H_PVPIC, H_OPTS, H_MORE, H_HOME, H_CMP, H_LAST, H_PART, H_RULE, H_HEAD, H_ROOTSEL,
-          H_MODE, H_SEND, H_DUP_SELECT, H_DUP_CLEAR, H_DUP_SHOW, H_DUP_KEEP, H_DUP_TRASH, H_QUICK, H_SAVED, H_STBG, H_STEP, H_STON, H_STUP, H_STDN, H_STDEL, H_STADD, H_STCLR, H_FC, H_FK, H_FX, H_FB, H_FMORE, H_FSCOPE, H_FCOND, H_NTAB, H_NVIEW, H_NHEAD, H_NALL, H_NROW, H_NCHECK, H_NPICK, H_NGO, H_NFILES, H_ADV, H_NWHAT, H_NSUB, H_NCLASH, H_NKEEP, H_CHIP, H_COL, H_FINDX, H_NEW, H_NOVOPT, H_NCAT, H_NQUICKOP, H_NSELECT, H_NCLEAR, H_NSHOW };
+          H_MODE, H_SEND, H_DUP_SELECT, H_DUP_CLEAR, H_DUP_SHOW, H_DUP_KEEP, H_DUP_TRASH, H_DUP_GROUP, H_QUICK, H_SAVED, H_STBG, H_STEP, H_STON, H_STUP, H_STDN, H_STDEL, H_STADD, H_STCLR, H_FC, H_FK, H_FX, H_FB, H_FMORE, H_FSCOPE, H_FCOND, H_NTAB, H_NVIEW, H_NHEAD, H_NALL, H_NROW, H_NCHECK, H_NPICK, H_NGO, H_NFILES, H_ADV, H_NWHAT, H_NSUB, H_NCLASH, H_NKEEP, H_CHIP, H_COL, H_FINDX, H_NEW, H_NOVOPT, H_NCAT, H_NQUICKOP, H_NSELECT, H_NCLEAR, H_NSHOW };
 struct Hit { RECT r; int id, arg; const wchar_t* tip; };
 static struct { bool on = false; std::vector<wstr> v; RECT r = {}; } g_tip;  // 목록의 줄에 마우스를 올리면 뜨는 말풍선: 잘린 이름과 폴더를 모두 보여 줌
 static std::vector<Hit> g_hits;
@@ -356,12 +356,17 @@ static void DrawList(RECT r) {
     if (IsWindowVisible(g_find) != (showFind && g_r != nullptr)) ShowWindow(g_find, showFind && g_r ? SW_SHOWNA : SW_HIDE);
     if (res) {
         int yy = r.top + hh + S(3), xx = r.left + S(8), bh = S(28);
-        xx += Btn(xx, yy, bh, L"현재 결과 모두 선택", 0, H_DUP_SELECT, false, g_scopeCount > 0, L"현재 필터에 직접 맞는 안전한 중복을 모두 추가 선택 (스크롤 아래까지).") + S(4);
-        xx += Btn(xx, yy, bh, L"현재 결과 모두 해제", 0, H_DUP_CLEAR, false, g_scopeSelected > 0, L"현재 필터에 맞는 파일의 체크만 해제합니다.") + S(4);
+        auto action = [&](const wstr& label, int id, bool on, const wchar_t* tip) {
+            int bw = TW(label, g_f) + S(24);
+            if (xx > r.left + S(8) && xx + bw > r.right - S(5)) { xx = r.left + S(8); yy += S(32); hh += S(32); }
+            if (xx + bw <= r.right - S(5)) xx += Btn(xx, yy, bh, label, 0, id, false, on, tip) + S(4);
+        };
+        action(L"현재 결과 모두 선택", H_DUP_SELECT, g_scopeCount > 0, L"현재 필터에 직접 맞는 안전한 중복을 모두 추가 선택 (스크롤 아래까지).");
+        action(L"기준 빼고 모두 선택…", H_DUP_GROUP, g_scopeCount > 0, L"묶음마다 비교 기준은 남기고 나머지 후보를 추가 선택합니다. 비슷하거나 이름만 같은 파일도 있으므로 확인이 필요합니다.");
+        action(L"현재 결과 모두 해제", H_DUP_CLEAR, g_scopeSelected > 0, L"현재 필터에 맞는 파일의 체크만 해제합니다.");
         bool back = g_view == DupSelect::Selected || g_rows.empty() || !g_selCount;
         wstr label = back ? L"전체 결과 보기" : L"선택 파일 보기";
-        if (xx + TW(label, g_f) + S(24) <= r.right - S(5))
-            Btn(xx, yy, bh, label, 0, H_DUP_SHOW, false, true, back ? L"검색·판정·폴더 필터를 모두 풀고 검사 결과를 표시합니다. 체크는 바꾸지 않습니다." : L"필터를 풀고 모든 정리 대상과 비교 짝을 봅니다.");
+        action(label, H_DUP_SHOW, true, back ? L"검색·판정·폴더 필터를 모두 풀고 검사 결과를 표시합니다. 체크는 바꾸지 않습니다." : L"필터를 풀고 모든 정리 대상과 비교 짝을 봅니다.");
         hh += S(35);
         wstr info = L"전체 " + NumText(all) + L"묶음 · 선택 " + NumText(g_selCount) + L"개";
         if (g_selCount > g_scopeSelected) info += L" (조건 밖 " + NumText(g_selCount - g_scopeSelected) + L"개)";
@@ -1007,6 +1012,31 @@ static void Toggle(int n) {
     else if (w.t == RT_DIR) { bool v = DirState(g, w.i) == 0; if (v) { bool left = false; for (size_t d = 0; d < g.dirs.size(); ++d) if ((int)d != w.i && DirState(g, (int)d) == 0) left = true; if (!left) for (size_t d = 0; d < g.dirs.size(); ++d) if ((int)d != w.i && !left) { if (Ask(L"남길 폴더를 바꿀까요?", L"정리 예정: " + g.dirs[w.i] + L"\n\n대신 보존: " + g.dirs[d], MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2) != IDOK) return; for (int i : DirItems(g, (int)d)) g_r->items[i].sel = false; left = true; g_status = L"남길 폴더를 서로 바꿨습니다."; } } for (int i : DirItems(g, w.i)) if (!g_r->items[i].prot) g_r->items[i].sel = v; }
     if (g_view == DupSelect::Selected) BuildRows(); Recount(); Redraw();
 }
+static void PickExceptKeeper(bool wholeGroup) {
+    if (!g_r || g_busy || !DupCurrent()) return;
+    auto p = DupSelect::PlanExceptKeeper(*g_r, g_dupScope, wholeGroup);
+    wstr details = wholeGroup ? L"범위: 현재 조건에 맞는 묶음의 모든 파일 (조건 밖 파일도 포함)\n" : L"범위: 현재 조건에 직접 맞는 파일만\n";
+    details += L"스크롤 아래까지 적용합니다.\n\n";
+    details += L"각 묶음의 비교 기준 파일(맨 위)은 그대로 남깁니다. 그 밖의 체크하지 않은 후보도 정리 예정으로 바뀝니다.\n";
+    details += L"추가 선택: " + NumText(p.groups) + L"묶음 · " + NumText(p.add.size()) + L"개\n";
+    if (p.outside) details += L"그중 현재 조건 밖 파일: " + NumText(p.outside) + L"개\n";
+    if (p.review) details += L"내용·형식 등이 다를 수 있는 확인 대상: " + NumText(p.review) + L"개\n";
+    if (p.nameOnly) details += L"그중 이름만 같은 판정: " + NumText(p.nameOnly) + L"개\n";
+    if (p.excluded) details += L"보호·별도 촬영·다름·프로그램 부품 등 제외: " + NumText(p.excluded) + L"개\n";
+    if (p.skippedGroups) details += L"폴더째 비교·기준이 이미 선택됨 등 제외: " + NumText(p.skippedGroups) + L"묶음\n";
+    if (p.add.empty()) {
+        Ask(L"추가할 파일이 없습니다.", details + L"\n기준을 이미 체크한 묶음은 먼저 남길 기준을 확인하세요.", MB_OK | MB_ICONINFORMATION); return;
+    }
+    details += L"\n전체 정리 예정: " + NumText(g_selCount + p.add.size()) + L"개 (기존 선택 유지)\n";
+    details += L"\n비슷한 파일은 같은 내용이라는 뜻이 아닙니다. 필요한 파일까지 체크될 수 있으니 [선택 파일 보기]에서 반드시 확인하세요.\n지금은 체크만 바꾸며 실제 파일은 옮기거나 지우지 않습니다.";
+    if (Ask(L"묶음마다 기준 파일 빼고 모두 선택할까요?", details, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) != IDOK) return;
+    DupSelect::ApplyExceptKeeper(*g_r, p);
+    if (g_view == DupSelect::Selected) BuildRows();
+    Recount();
+    g_status = NumText(p.groups) + L"묶음 · " + NumText(p.add.size()) + L"개 추가 선택 · 기준 파일 유지";
+    if (p.outside) g_status += L" · 조건 밖 " + NumText(p.outside) + L"개 포함";
+    Redraw();
+}
 static void PickAll(int k) {
     if (!g_r || g_busy) return;
     if (k <= 3 || (k >= 7 && k <= 12)) {
@@ -1398,11 +1428,12 @@ static void Click(const Hit& h) {
         g_recMode = k; SaveSettings(); g_status = L"보관 폴더: " + (k == 2 ? g_o.quarantine : k == 1 ? AppRecover() : k == 3 ? L"파일이 있던 드라이브 안" : L"자동"); break; }
     case H_TAB: g_tab = h.arg; if (h.arg == -1) { g_view = DupSelect::All; g_rootSel = -1; g_filter.clear(); g_edLock = true; SetWindowTextW(g_find, L""); g_edLock = false; } g_top = 0; BuildRows(false); break; case H_VIEW: { std::vector<std::pair<wstr, int>> m; for (int i = 0; i < DupSelect::ViewCount; ++i) if (i != DupSelect::TextSame) m.push_back({(g_view == i ? L"✓ " : L"    ") + wstr(kView[i]), i}); m.push_back({L"", 0}); for (int i = 0; i < 6; ++i) m.push_back({(g_sort == i ? L"✓ " : L"    ") + wstr(kSort[i]), 10 + i}); k = DropMenu(m, h.r); if (k >= 0) { if (k < 10) g_view = k; else { g_sort = k - 10; g_flip = false; } g_top = 0; BuildRows(false); } break; } 
     case H_DUP_SELECT: PickAll(2); return;
+    case H_DUP_GROUP: k = DropMenu({{L"현재 묶음 전체 · 기준 빼고 모두 선택…", 16}, {L"현재 조건 안에서만 · 기준 빼고 선택…", 15}}, h.r); if (k == 15 || k == 16) PickExceptKeeper(k == 16); return;
     case H_DUP_CLEAR: PickAll(3); return;
     case H_DUP_SHOW: { bool back = h.arg != 1 && (g_view == DupSelect::Selected || g_rows.empty() || !g_selCount); g_tab = g_rootSel = -1; g_view = back || !g_selCount ? DupSelect::All : DupSelect::Selected; g_filter.clear(); g_edLock = true; SetWindowTextW(g_find, L""); g_edLock = false; g_top = 0; BuildRows(false); g_status = g_view == DupSelect::All ? L"전체 검사 결과를 표시합니다. 선택은 그대로입니다." : L"전체 정리 대상과 비교할 짝을 표시합니다."; break; }
     case H_DUP_KEEP: Toggle(g_cur); return;
     case H_DUP_TRASH: { k = DropMenu({{L"보관 폴더 열기", 1}, {L"보관 파일 휴지통으로 보내기…", 2}}, h.r); if (k == 1) { Hit q = h; q.id = H_QOPEN; Click(q); } else if (k == 2) EmptyPast(h.r); return; }
-    case H_PICK: k = DropMenu({{L">전체 검사 결과", 0}, {L"파일 완전 동일만 선택 (다른 선택 해제)", 7}, {L"본문 글자 일치·형식 차이 추천 문서만 선택 (다른 선택 해제)", 8}, {L"내용이 완전히 포함된 파일만 선택 (다른 선택 해제)", 9}, {L"자동 추천으로 다시 선택", 0}, {L"전체 선택 모두 해제", 1}, {L"<", 0}, {L">현재 필터 결과", 0}, {L"안전한 중복 모두 추가 선택", 2}, {L"파일 완전 동일만 추가 선택", 10}, {L"본문 글자 일치·형식 차이 추천 문서만 추가 선택", 11}, {L"내용이 완전히 포함된 파일만 추가 선택", 12}, {L"현재 필터 선택 모두 해제", 3}, {L"<", 0}, {L">고급 선택 (직접 확인 필요)", 0}, {L"풀어 둔 폴더가 있는 압축", 4}, {L"99% 이상 같은 문서(txt)", 5}, {L"파일명 회차 포함 (본문은 다를 수 있음)", 6}, {L"<", 0}, {L"전체 선택 파일 보기", 13}, {L"보관 파일 관리…", 14}}, h.r); if (k == 13 || k == 14) { Hit q = h; q.id = k == 13 ? H_DUP_SHOW : H_DUP_TRASH; q.arg = k == 13 ? 1 : 0; Click(q); return; } if (k >= 0) PickAll(k); break; case H_OPENDIR: g_open[h.arg] = !g_open[h.arg]; BuildRows(); break; case H_CHECK: g_cur = h.arg; g_pvTop = 0; Toggle(h.arg); return;
+    case H_PICK: k = DropMenu({{L">전체 검사 결과", 0}, {L"파일 완전 동일만 선택 (다른 선택 해제)", 7}, {L"본문 글자 일치·형식 차이 추천 문서만 선택 (다른 선택 해제)", 8}, {L"내용이 완전히 포함된 파일만 선택 (다른 선택 해제)", 9}, {L"자동 추천으로 다시 선택", 0}, {L"전체 선택 모두 해제", 1}, {L"<", 0}, {L">현재 필터 결과", 0}, {L"안전한 중복 모두 추가 선택", 2}, {L"파일 완전 동일만 추가 선택", 10}, {L"본문 글자 일치·형식 차이 추천 문서만 추가 선택", 11}, {L"내용이 완전히 포함된 파일만 추가 선택", 12}, {L"현재 필터 선택 모두 해제", 3}, {L"<", 0}, {L">기준 빼고 모두 선택 (직접 확인 필요)", 0}, {L"현재 묶음 전체 (조건 밖 포함)…", 16}, {L"현재 조건 안에서만…", 15}, {L"<", 0}, {L">고급 선택 (직접 확인 필요)", 0}, {L"풀어 둔 폴더가 있는 압축", 4}, {L"99% 이상 같은 문서(txt)", 5}, {L"파일명 회차 포함 (본문은 다를 수 있음)", 6}, {L"<", 0}, {L"전체 선택 파일 보기", 13}, {L"보관 파일 관리…", 14}}, h.r); if (k == 13 || k == 14) { Hit q = h; q.id = k == 13 ? H_DUP_SHOW : H_DUP_TRASH; q.arg = k == 13 ? 1 : 0; Click(q); return; } if (k == 15 || k == 16) { PickExceptKeeper(k == 16); return; } if (k >= 0) PickAll(k); break; case H_OPENDIR: g_open[h.arg] = !g_open[h.arg]; BuildRows(); break; case H_CHECK: g_cur = h.arg; g_pvTop = 0; Toggle(h.arg); return;
     }
     if (dirty) { if (g_r) g_scanSettingsPending = true; DropStop(); SaveSettings(); g_ndirty = true; if (g_mode) { LoadNames(); return; } if (g_r) g_status = L"검사 기준이 변경되었습니다. 다시 검사한 뒤 정리하세요."; } Redraw();
 }

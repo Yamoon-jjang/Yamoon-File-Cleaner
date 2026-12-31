@@ -83,6 +83,58 @@ inline Change Apply(Result& r, const std::vector<char>& scope, Pick p, bool sele
     }
     return z;
 }
+// 명시적인 사용자 일괄 선택: 기준 파일을 남기고 나머지 후보의 체크만 추가한다.
+struct GroupPickPlan {
+    std::vector<int> add;
+    int groups = 0, skippedGroups = 0, excluded = 0, outside = 0, review = 0, nameOnly = 0;
+};
+inline GroupPickPlan PlanExceptKeeper(const Result& r, const std::vector<char>& scope, bool wholeGroup) {
+    GroupPickPlan p;
+    std::vector<char> want(r.items.size(), 0);
+    for (size_t i = 0; i < r.items.size(); ++i) want[i] = r.items[i].sel && !r.items[i].prot;
+    for (const auto& g : r.groups) {
+        if (g.items.empty() || !std::any_of(g.items.begin(), g.items.end(), [&](int i) { return In(scope, i); })) continue;
+        // 폴더째 비교, 풀어 둔 압축, 기준이 선택된 묶음은 기존 선택을 존중하여 건드리지 않음.
+        const int keeper = g.items.front();
+        if (!g.dirs.empty() || g.items.size() < 2 || keeper < 0 || (size_t)keeper >= r.items.size()
+            || r.items[keeper].rel != R_KEEP || r.items[keeper].base >= 0 || r.items[keeper].sel) { ++p.skippedGroups; continue; }
+        std::unordered_set<int> members;
+        bool valid = true;
+        for (int i : g.items) {
+            if (i < 0 || (size_t)i >= r.items.size() || !members.insert(i).second
+                || (i != keeper && r.items[i].rel == R_KEEP)) { valid = false; break; }
+        }
+        if (!valid) { ++p.skippedGroups; continue; }
+        size_t before = p.add.size();
+        for (int i : g.items) {
+            if (i == keeper || (!wholeGroup && !In(scope, i))) continue;
+            const auto& x = r.items[i];
+            if (x.sel && !x.prot) continue;
+            // 따로 찍은 사진, 서로 다른 파일, 프로그램 부품, 보호 파일은 이 메뉴에서 새로 선택하지 않는다.
+            if (x.prot || x.otherShot || x.rel < R_EXACT || x.rel > R_NAME
+                || (x.rel == R_EXACT && !x.can) || x.note.find(L"프로그램 폴더 안") != wstr::npos
+                || x.note.find(L"프로그램 부품") != wstr::npos) { ++p.excluded; continue; }
+            // 실제로 이 묶음의 기준에 연결된 후보만. 끊긴 연결·다른 묶음·순환은 제외.
+            int a = i;
+            for (size_t n = 0; n < members.size() && a != keeper; ++n) {
+                if (!members.count(a) || r.items[a].rel < R_EXACT || r.items[a].rel > R_NAME) break;
+                a = r.items[a].base;
+            }
+            if (a != keeper) { ++p.excluded; continue; }
+            p.add.push_back(i); want[i] = true;
+            p.outside += !In(scope, i); p.nameOnly += x.rel == R_NAME;
+        }
+        p.groups += p.add.size() > before;
+    }
+    // 실제 추가 선택 후에도 안전한 짝이 남는지를 집계. 근사·이름 판정은 직접 확인 대상.
+    for (int i : p.add) if (!Eligible(r.items[i], SafeAll) || !Witness(r, i, want, SafeAll)) ++p.review;
+    return p;
+}
+inline void ApplyExceptKeeper(Result& r, const GroupPickPlan& p) {
+    // 확인창 승인 후 같은 UI 스레드에서만 호출한다. 검출 관계나 실제 파일은 바꾸지 않는다.
+    for (int i : p.add) if (i >= 0 && (size_t)i < r.items.size() && !r.items[i].prot && r.items[i].rel != R_KEEP)
+        r.items[i].sel = true;
+}
 inline std::vector<int> SelectedItems(const Result& r, const std::vector<char>* scope = nullptr) {
     std::vector<int> v;
     for (const auto& g : r.groups) for (int i : g.items)
