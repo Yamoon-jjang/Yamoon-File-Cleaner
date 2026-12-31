@@ -57,6 +57,7 @@ static int g_busy = 0;  // 1 찾는 중, 2 옮기는 중, 3 되돌리는 중, 4 
 static wstr g_afterLoad;  // 목록을 새로 만든 뒤 보여 줄 말
 static wstr g_status = L"폴더를 넣고 [검사 시작]을 누르세요.", g_hint;
 static DWORD g_t0 = 0;
+static bool g_scanSettingsPending = false;  // 화면의 결과는 이전 검사 기준으로 만든 것
 static bool g_scanned = false, g_live = false;  // 검사를 했는가, 이번에 검사한 결과인가(지난 결과에는 짝이 없는 파일이 들어 있지 않음)
 static struct { bool on = false; int stage = 0; u64 done = 0, total = 0; std::unique_ptr<Result> part; } g_stop;  // 검사를 멈춘 자리
 static std::vector<Root> g_resRoots;  // 지금 결과를 얻은 폴더 (그 뒤 폴더 목록을 바꿔도 그대로)
@@ -184,9 +185,9 @@ static void Check(int x, int y, int h, const wstr& s, bool v, int id, int arg = 
 static void Combo(RECT r, const wstr& s, int id, const wchar_t* tip = nullptr) {
     bool hot = IsHot(id, 0); RR(r, 6, hot ? C.strip : C.paper, hot ? C.ac : C.edge); T(s, RC(r.left + S(10), r.top, r.right - S(22), r.bottom), g_f, C.ink); Icon(I_DOWN, r.right - S(13), (r.top + r.bottom) / 2, C.sub, 14); Add(r, id, 0, tip);
 }
-static const wchar_t* const kNear[] = {L"찾지 않음", L"거의 같은 것만", L"비슷한 것까지", L"넓게 (돌린 사진 포함)"};
-static const wchar_t* const kKeep[] = {L"자동 추천", L"가장 최근 파일", L"가장 오래된 파일", L"폴더 목록 위쪽 먼저", L"경로가 짧은 파일"};
-static const struct { u64 v; const wchar_t* s; } kMin[] = {{1, L"모두"}, {1024, L"1KB 이상"}, {10240, L"10KB 이상"}, {102400, L"100KB 이상"}, {1048576, L"1MB 이상"}, {104857600, L"100MB 이상"}};
+static const wchar_t* const kNear[] = {L"유사 파일 제외", L"매우 비슷한 파일만", L"비슷한 파일까지", L"넓게 (회전 사진 포함)"};
+static const wchar_t* const kKeep[] = {L"자동 추천", L"가장 최근 파일", L"가장 오래된 파일", L"폴더 목록 위쪽 먼저", L"경로가 짧은 파일", L"파일 크기가 큰 쪽 우선"};
+static const struct { u64 v; const wchar_t* s; } kMin[] = {{1, L"모든 크기 (빈 파일 제외)"}, {1024, L"1KB 이상"}, {10240, L"10KB 이상"}, {102400, L"100KB 이상"}, {1048576, L"1MB 이상"}, {104857600, L"100MB 이상"}};
 static const wchar_t* const kView[] = {L"모두 보기", L"안전한 자동 추천", L"직접 확인할 것", L"따로 찍은 사진 빼고", L"파일 완전 동일", L"본문 비교 (내부)", L"내용이 포함됨", L"정리 대상과 비교 짝"};
 static const wchar_t* const kSort[] = {L"바로 정리할 것 먼저", L"중복 후보 용량 큰 순", L"이름 순", L"폴더 순", L"크기 순", L"날짜 순"}; static bool g_flip = false;  // g_flip: 제목 줄을 한 번 더 눌러 거꾸로
 static const wchar_t* const kStage[] = {L"준비하는 중", L"파일 목록을 만드는 중", L"똑같은 파일을 찾는 중", L"글의 본문을 비교하는 중", L"사진을 비교하는 중", L"압축 속을 비교하는 중", L"결과를 정리하는 중", L"파일을 옮기는 중", L"지난 결과를 확인하는 중", L"파일 이름을 바꾸는 중", L"파일을 이동하는 중", L"파일을 복사하는 중", L"파일 정보를 읽는 중", L"본문에서 회차를 읽는 중"}; static const int kStageN = 13;
@@ -308,10 +309,10 @@ static void DrawCards(int x0, int y, int w, int h) {  // 접어 두는 옵션
         if (k == 1) { bool act = !g_o.skipName.empty() || !g_o.dropName.empty(); wstr s = act ? L"이름 규칙 쓰는 중" : L"이름 규칙(정규식)…"; int tw = TW(s, act ? g_fb : g_f); RECT r = RC(x + ws[k] - S(12) - tw, y, x + ws[k] - S(12), y + hh); if (tw + S(110) < ws[k]) { T(s, r, act ? g_fb : g_f, on && (act || IsHot(H_RULE, 0)) ? C.ac : C.sub); if (on) Add(r, H_RULE, 0, L"건너뛸 이름이나, 이름을 비교할 때 지울 부분을 정규식으로 정합니다."); } }
         int l = x + S(12), e = x + ws[k] - S(12), t = y + hh + S(8), lb = S(72); auto lab = [&](int i, const wchar_t* s) { T(s, RC(l, t + i * rh, l + lb, t + i * rh + S(25)), g_f, C.sub); }; auto cr = [&](int i) { return RC(l + lb, t + i * rh, e, t + i * rh + S(25)); };
         if (k == 0) {
-            lab(0, L"유사 파일"); Combo(cr(0), kNear[g_o.nearLevel], H_NEAR, L"파일 완전 동일(이름 무관)은 이 설정과 관계없이 검사합니다. 문서의 본문 비교도 별도로 합니다."); lab(1, L"남길 파일"); Combo(cr(1), kKeep[g_o.keepRule], H_KEEP, L"내용이 같은 파일 가운데 어느 것을 남길지 정합니다.");
-            Check(l, t + 2 * rh, S(24), L"이름·회차만 겹치는 문서도 보기", g_o.byName, H_NAME, 0, L"본문은 다르지만 제목과 회차가 겹치는 파일(다른 번역본 등)도 함께 보여 줍니다.", on, e - l);
+            lab(0, L"유사 파일"); Combo(cr(0), kNear[g_o.nearLevel], H_NEAR, L"파일 완전 동일(이름 무관)은 이 설정과 관계없이 검사합니다. 문서의 본문 비교도 별도로 합니다."); lab(1, L"남길 파일"); Combo(cr(1), kKeep[g_o.keepRule], H_KEEP, L"내용이 같은 후보 중 남길 파일을 정합니다. 큰 쪽 우선은 보호 파일·정상 형식과 본문·사진 정보 보존보다 우선하지 않습니다. 변경하면 다시 검사합니다.");
+            Check(l, t + 2 * rh, S(24), L"이름·회차만 겹치는 문서도 보기", g_o.byName, H_NAME, 0, L"본문이 다르지만 제목·회차가 겹치는 문서도 확인용으로 표시합니다. 자동 정리하지 않습니다.", on, e - l);
         } else if (k == 1) {
-            lab(0, L"파일 크기"); wstr m; for (auto& q : kMin) if (q.v == g_o.minSize) m = q.s; Combo(cr(0), m, H_MIN, L"이보다 작은 파일은 검사하지 않습니다.");
+            lab(0, L"최소 크기"); wstr m; for (auto& q : kMin) if (q.v == g_o.minSize) m = q.s; Combo(cr(0), m, H_MIN, L"이보다 작은 파일과 빈 파일은 검사하지 않습니다. 남길 파일의 크기 기준과는 다른 옵션입니다.");
             Check(l, t + rh, S(24), L"하위 폴더도 검사", g_o.sub, H_SUB, 0, L"폴더 안의 폴더까지 검사합니다.", on, e - l); Check(l, t + 2 * rh, S(24), L"프로그램·숨김·썸네일 폴더 건너뛰기", g_o.skipProgram, H_PROG, 0, L"프로그램이 쓰는 폴더와 뷰어·NAS가 만든 썸네일 폴더는 건너뜁니다.", on, e - l);
         } else {
             lab(0, L"보관 폴더"); Combo(cr(0), RecoverText(), H_QUAR, L"고른 파일은 지우지 않고 보관 폴더로 옮깁니다. USB를 비우려면 PC에 있는 폴더를 고르세요.");
@@ -365,7 +366,8 @@ static void DrawList(RECT r) {
         wstr info = L"전체 " + NumText(all) + L"묶음 · 선택 " + NumText(g_selCount) + L"개";
         if (g_selCount > g_scopeSelected) info += L" (조건 밖 " + NumText(g_selCount - g_scopeSelected) + L"개)";
         info += L" · 체크=정리(보관)";
-        T(info, RC(r.left + S(10), r.top + hh, r.right - S(8), r.top + hh + S(22)), g_fs, g_selCount > g_scopeSelected ? C.warn : C.sub);
+        if (g_scanSettingsPending) info = L"검사 기준 변경됨 · 다시 검사 필요 · " + info;
+        T(info, RC(r.left + S(10), r.top + hh, r.right - S(8), r.top + hh + S(22)), g_fs, g_scanSettingsPending || g_selCount > g_scopeSelected ? C.warn : C.sub);
         hh += S(22);
     }
     RECT b = RC(r.left + 1, r.top + hh, r.right - 1, r.bottom - S(4)); g_listR = b;
@@ -734,7 +736,7 @@ static void Paint(HDC dst) {
             int sw = std::max(S(330), std::min(pv, S(520))); g_pvR = RC(0, 0, 0, 0); DrawNames(RC(body.left, body.top, body.right - sw - S(9), body.bottom)); DrawSteps(RC(body.right - sw, body.top, body.right, body.bottom)); Add(RC(body.right - sw - S(9), body.top, body.right - sw, body.bottom), H_SPLIT);
             if (!g_nf.empty() && !g_busy) { wstr mv = g_nChg ? NumText(g_nChg) + L"개 이름 바꾸기" : L"이름 바꾸기"; int bw = TW(mv, g_f) + S(46); e -= bw; Btn(e, fy, bh, mv, I_PEN, H_NGO, true, g_nChg > 0, L"바뀔 이름을 한 번 더 확인한 뒤 바꿉니다. 언제든 되돌릴 수 있습니다."); e -= S(8); bw = TW(L"다른 폴더로", g_f) + S(46); e -= bw; Btn(e, fy, bh, L"다른 폴더로", I_SEND, H_SEND, false, !g_nfold && g_nOn > 0, L"고른 파일을 원하는 폴더로 이동하거나 복사합니다."); e -= S(8); bw = TW(L"일괄 선택", g_f) + S(46); e -= bw; Btn(e, fy, bh, L"일괄 선택", I_CHECK, H_NPICK, false, true, L"한꺼번에 고르거나 풉니다."); e -= S(12); wstr s = L"고른 것 " + NumText(g_nOn) + L"개"; bw = TW(s, g_fb); T(s, RC(e - bw, fy, e, fy + bh), g_fb, C.ok); e -= bw + S(12); }
         } else if (!res) { g_pvR = RC(0, 0, 0, 0); DrawList(body); } else { DrawList(RC(body.left, body.top, body.right - pv - S(9), body.bottom)); DrawPreview(RC(body.right - pv, body.top, body.right, body.bottom)); Add(RC(body.right - pv - S(9), body.top, body.right - pv, body.bottom), H_SPLIT); }
-        if (!g_mode) { wstr mv = g_selCount ? NumText(g_selCount) + L"개 정리 (보관)" : L"정리하기 (보관)"; int bw = TW(mv, g_f) + S(46); if (res) { e -= bw; Btn(e, fy, bh, mv, I_BOX, H_MOVE, true, on && g_selCount > 0, L"고른 파일을 지우지 않고 보관 폴더로 옮깁니다. 언제든 되돌릴 수 있습니다."); e -= S(8); int sw = TW(L"다른 폴더로", g_f) + S(46); e -= sw; Btn(e, fy, bh, L"다른 폴더로", I_SEND, H_SEND, false, on, L"고른 파일을 원하는 폴더로 이동하거나 복사합니다."); e -= S(8); }
+        if (!g_mode) { wstr mv = g_scanSettingsPending ? L"새 기준으로 다시 검사" : g_selCount ? NumText(g_selCount) + L"개 정리 (보관)" : L"정리하기 (보관)"; int bw = TW(mv, g_f) + S(46); if (res) { e -= bw; Btn(e, fy, bh, mv, g_scanSettingsPending ? I_PLAY : I_BOX, g_scanSettingsPending ? H_SCAN : H_MOVE, true, on && (g_scanSettingsPending || g_selCount > 0), g_scanSettingsPending ? L"새 검사 기준을 적용하여 다시 검사합니다. 파일을 옮기지는 않습니다." : L"고른 파일을 지우지 않고 보관 폴더로 옮깁니다. 언제든 되돌릴 수 있습니다."); e -= S(8); int sw = TW(L"다른 폴더로", g_f) + S(46); e -= sw; Btn(e, fy, bh, L"다른 폴더로", I_SEND, H_SEND, false, on, L"고른 파일을 원하는 폴더로 이동하거나 복사합니다."); e -= S(8); }
         int pw = TW(L"일괄 선택", g_f) + S(46); e -= pw; if (res) Btn(e, fy, bh, L"일괄 선택", I_CHECK, H_PICK, false, true, L"전체 또는 현재 결과를 조건별로 선택·해제합니다."); else if (on && g_scanned) Btn(e, fy, bh, L"보관 관리", I_BOX, H_DUP_TRASH, false, true, L"보관한 파일을 확인하거나 휴지통으로 보냅니다.", 0, pw); e -= S(12); if (g_selCount && on) { wstr s = L"선택 " + NumText(g_selCount) + L"개 · " + SizeText(g_selBytes); int w = TW(s, g_fb); T(s, RC(e - w, fy, e, fy + bh), g_fb, C.ok); e -= w + S(12); } }
         HideEds(); PlaceIn();
         T(g_hint.empty() ? g_status : g_hint, RC(p + S(4), fy, e, fy + bh), g_f, C.sub);
@@ -813,7 +815,7 @@ static void SaveWho() { if (g_knownWho.empty()) { DeleteFileW(WhoFile().c_str())
 static void LoadSettings() {
     if (GetFileAttributesW(IniPath().c_str()) == INVALID_FILE_ATTRIBUTES) { CopyFileW((g_exeDir + L"\\YamoonDupCleaner.ini").c_str(), IniPath().c_str(), TRUE); CopyFileW((g_exeDir + L"\\YamoonDupCleaner_중복아님.txt").c_str(), IgnFile().c_str(), TRUE); }  // 이름을 바꾸기 전 시험판의 설정
     auto I = [](const wchar_t* k, int d, int a, int b) { int v = _wtoi(IniGet(k, std::to_wstring(d).c_str()).c_str()); return v < a || v > b ? d : v; };
-    g_theme = I(L"theme", 1, 0, 3); g_o.nearLevel = I(L"near", 2, 0, 3); g_o.keepRule = I(L"keep", 0, 0, 4); g_o.byName = I(L"byname", 1, 0, 1); g_o.sub = I(L"sub", 1, 0, 1); g_o.skipProgram = I(L"skipprogram", 1, 0, 1); g_pvW = I(L"previewratio", 300, 150, 800); g_pvW2 = I(L"previewratio2", 620, 150, 800); g_colA = I(L"namecol", 465, 200, 820); g_colB = I(L"namecol2", 474, 200, 820); g_optsOpen = I(L"options", 0, 0, 1); g_adv = I(L"nameadv", 0, 0, 1); g_nclash = I(L"nameclash", 0, 0, 2); g_nkeep = I(L"namekeep", 0, 0, 1); int ms = I(L"minsize", 1024, 1, 1 << 30); g_o.minSize = 1024; for (auto& q : kMin) if (q.v == (u64)ms) g_o.minSize = ms;
+    g_theme = I(L"theme", 1, 0, 3); g_o.nearLevel = I(L"near", 2, 0, 3); g_o.keepRule = I(L"keep", 0, 0, 5); g_o.byName = I(L"byname", 1, 0, 1); g_o.sub = I(L"sub", 1, 0, 1); g_o.skipProgram = I(L"skipprogram", 1, 0, 1); g_pvW = I(L"previewratio", 300, 150, 800); g_pvW2 = I(L"previewratio2", 620, 150, 800); g_colA = I(L"namecol", 465, 200, 820); g_colB = I(L"namecol2", 474, 200, 820); g_optsOpen = I(L"options", 0, 0, 1); g_adv = I(L"nameadv", 0, 0, 1); g_nclash = I(L"nameclash", 0, 0, 2); g_nkeep = I(L"namekeep", 0, 0, 1); int ms = I(L"minsize", 1024, 1, 1 << 30); g_o.minSize = 1024; for (auto& q : kMin) if (q.v == (u64)ms) g_o.minSize = ms;
     wstr c = IniGet(L"cats", L"11111"); for (int i = 0; i < C_N && i < (int)c.size(); ++i) g_o.cats[i] = c[i] != L'0'; int n = I(L"folders", 0, 0, 500); for (int i = 1; i <= n; ++i) { wstr s = IniGet((L"folder" + std::to_wstring(i)).c_str(), L""); if (s.size() > 2 && s[1] == L'|' && s[0] >= L'0' && s[0] <= L'2') { wstr q = s.substr(2); while (q.size() > 3 && q.back() == L'\\') q.pop_back(); g_o.roots.push_back({q, s[0] - L'0'}); } }
     for (int i = 0; i < 2; ++i) { wstr s = IniGet(i ? L"dropname" : L"skipname", L""), y; if (s.size() > 2 && s[0] == L'/' && s.back() == L'/' && RuleOk(s.substr(1, s.size() - 2), y)) (i ? g_o.dropName : g_o.skipName) = s.substr(1, s.size() - 2); }
     g_o.quarantine = IniGet(L"quarantine", L""); g_recMode = I(L"recovermode", g_o.quarantine.empty() ? 0 : 2, 0, 3); if (g_recMode == 2 && g_o.quarantine.empty()) g_recMode = 0; { wstr u = IniGet(L"recoverused", L""); size_t i = 0; while (i < u.size()) { size_t e = u.find(L'|', i); if (e == wstr::npos) e = u.size(); if (e > i) g_recUsed.push_back(u.substr(i, e - i)); i = e + 1; } } { wstr u = IniGet(L"sendto", L""); size_t i = 0; while (i < u.size()) { size_t e = u.find(L'|', i); if (e == wstr::npos) e = u.size(); if (e > i) g_dest.push_back(u.substr(i, e - i)); i = e + 1; } } g_o.dataDir = g_exeDir; ReadPast(); LoadIgnored();
@@ -837,7 +839,7 @@ static bool AddFolder(wstr p, wstr& why) {
     while (p.size() > 3 && p.back() == L'\\') p.pop_back(); DWORD a = GetFileAttributesW(LongPath(p).c_str()); if (a == INVALID_FILE_ATTRIBUTES) { why = p + L"\n폴더를 찾을 수 없습니다."; return false; }
     if (!(a & FILE_ATTRIBUTE_DIRECTORY)) { size_t s = p.find_last_of(L'\\'); p = p.substr(0, s); if (p.size() == 2) p += L'\\'; } auto q = SafeFolderProblem(p); if (!q.empty()) { why = p + L"\n" + q[0]; return false; }
     if (!AnyFile(p)) { why = p + L"\n파일이 하나도 없는 빈 폴더입니다."; return false; }
-    for (auto& r : g_o.roots) if (LowerW(r.path) == LowerW(p)) return true; g_o.roots.push_back({p, 0}); return true;
+    for (auto& r : g_o.roots) if (LowerW(r.path) == LowerW(p)) return true; g_o.roots.push_back({p, 0}); if (g_r) g_scanSettingsPending = true; return true;
 }
 static wstr PickFolder(const wchar_t* title, std::vector<wstr>* many = nullptr, HWND own = nullptr) {
     wstr res; IFileOpenDialog* d = nullptr; if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_IFileOpenDialog, (void**)&d))) return res; DWORD o; d->GetOptions(&o); d->SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | (many ? FOS_ALLOWMULTISELECT : 0)); d->SetTitle(title);
@@ -849,7 +851,7 @@ static void KeepLast() {
     g_past.erase(std::remove_if(g_past.begin(), g_past.end(), [&](const Past& p) { return p.file == f; }), g_past.end()); AddPast(f); TrimPast();
 }
 static void DropStop() { g_stop.on = false; g_stop.part.reset(); }
-static void ClearResult() { DropStop(); g_pastNow.clear(); g_pastPart = false; g_live = false; g_r.reset(); g_rows.clear(); BuildRows(false); Recount(); g_open.clear(); for (auto& p : g_pics) if (p.b) DeleteObject(p.b); g_pics.clear(); g_scanned = false; g_tab = -1; g_rootSel = -1; g_view = 0; g_filter.clear(); SetWindowTextW(g_find, L""); }
+static void ClearResult() { g_scanSettingsPending = false; DropStop(); g_pastNow.clear(); g_pastPart = false; g_live = false; g_r.reset(); g_rows.clear(); BuildRows(false); Recount(); g_open.clear(); for (auto& p : g_pics) if (p.b) DeleteObject(p.b); g_pics.clear(); g_scanned = false; g_tab = -1; g_rootSel = -1; g_view = 0; g_filter.clear(); SetWindowTextW(g_find, L""); }
 static void DoScan();
 static void Compare(const std::vector<wstr>& v) { KeepLast(); ClearResult(); g_cmp = v; DoScan(); }
 static bool NameAdd(const std::vector<wstr>& v);
@@ -859,7 +861,7 @@ static void AddMany(const std::vector<wstr>& v) {
     if (files.size() >= 2 && files.size() == v.size()) { Compare(files); return; }  // 파일만 여럿 놓으면 그 파일끼리 비교
     if (!g_cmp.empty()) { g_cmp.clear(); ClearResult(); }
     wstr bad; size_t before = g_o.roots.size(); for (auto& p : v) { wstr w; if (!AddFolder(p, w)) bad += w + L"\n\n"; } g_folderTop = 1 << 20; SaveSettings(); if (!bad.empty()) Ask(L"넣지 못한 폴더가 있습니다.", bad, MB_ICONWARNING);
-    if (g_o.roots.size() > before) DropStop();
+    if (g_o.roots.size() > before) { DropStop(); if (g_r) g_scanSettingsPending = true; }
     if (g_o.roots.size() > before) g_status = g_scanned ? L"폴더를 넣었습니다. [다시 검사]를 누르면 함께 비교합니다." : L"폴더 " + std::to_wstring(g_o.roots.size()) + L"개. [검사 시작]을 누르세요."; if (g_o.roots.size() > before && !files.empty()) g_status = L"'" + FolderName(files[0]) + (files.size() > 1 ? L"' 등이" : L"'이(가)") + L" 들어 있는 폴더를 넣었습니다. 파일끼리만 비교하려면 파일만 두 개 이상 놓으세요."; Redraw();
 }
 static void Start(int kind, std::function<void()> f) { if (g_th.joinable()) g_th.join(); g_p.cancel = false; g_p.stage = 0; g_p.done = 0; g_p.total = 0; g_busy = kind; g_t0 = GetTickCount(); g_hint.clear(); EnableWindow(g_find, FALSE); SetTimer(g_wnd, 1, 100, nullptr); Redraw(); g_th = std::thread([f] { CoInitializeEx(nullptr, COINIT_MULTITHREADED); f(); CoUninitialize(); }); }
@@ -915,8 +917,13 @@ static int ConfirmDupScope(int all, int current, const wchar_t* act) {
     DupScopeDialog q{all, current, act}; int k = (int)DialogBoxParamW(g_inst, MAKEINTRESOURCEW(204), g_wnd, DupScopeProc, (LPARAM)&q);
     return k == 1 || k == 2 ? k : 0; // 창 생성 실패도 안전하게 취소
 }
+static bool DupCurrent() {
+    if (g_mode || !g_scanSettingsPending || !g_r) return true;
+    if (Ask(L"검사 기준이 바뀌었습니다.", L"지금 목록은 이전 검사 기준의 결과입니다. 새 기준으로 다시 검사해야 정리·이동할 수 있습니다.\n\n지금 다시 검사할까요? 검사만 하며 파일은 변경하지 않습니다.", MB_YESNO | MB_ICONINFORMATION | MB_DEFBUTTON2) == IDYES) DoScan();
+    return false;
+}
 static void DoMove() {
-    if (g_busy || !g_r || !g_selCount) return;
+    if (g_busy || !g_r || !g_selCount || !DupCurrent()) return;
     auto all = DupSelect::SelectedItems(*g_r); auto current = DupSelect::SelectedItems(*g_r, &g_dupScope);
     int scope = ConfirmDupScope((int)all.size(), (int)current.size(), L"정리"); if (!scope) return;
     auto& active = scope == 2 ? current : all; if (active.empty()) return;
@@ -1049,6 +1056,7 @@ static void Refresh() {  // 다른 프로그램에서 지우거나 바꾼 파일
 }
 static void SendTo(int kind, std::vector<FileOp> src); static std::vector<FileOp> PickedDup(int one); static bool ToFiles(const std::vector<FileOp>& v);
 static std::vector<FileOp> ConfirmDupOps(std::vector<FileOp> v, const wchar_t* act) {
+    if (!DupCurrent()) return {};
     int cur = 0; for (const auto& q : v) cur += DupSelect::In(g_dupScope, q.idx);
     int k = ConfirmDupScope((int)v.size(), cur, act); if (!k) return {};
     if (k == 2) v.erase(std::remove_if(v.begin(), v.end(), [](const FileOp& f) { return !DupSelect::In(g_dupScope, f.idx); }), v.end()); return v;
@@ -1139,14 +1147,14 @@ static INT_PTR CALLBACK SendProc(HWND d, UINT m, WPARAM w, LPARAM) {
         else if (LOWORD(w) == IDOK && IsWindowEnabled(GetDlgItem(d, IDOK))) { SendPlan(dest); if (!g_send.stop.empty()) { look(); return TRUE; } g_dest.erase(std::remove(g_dest.begin(), g_dest.end(), dest), g_dest.end()); g_dest.insert(g_dest.begin(), dest); EndDialog(d, 1); } return TRUE;
     } return FALSE;
 }
-static void SendTo(int kind, std::vector<FileOp> src) { if (src.empty() || BusyNow()) return; g_send.kind = kind; g_send.src = std::move(src); if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(202), g_wnd, SendProc, 0) != 1) { SaveSettings(); return; } SaveSettings(); StartOps(g_send.go, kind); }
+static void SendTo(int kind, std::vector<FileOp> src) { if (src.empty() || BusyNow() || !DupCurrent()) return; g_send.kind = kind; g_send.src = std::move(src); if (DialogBoxParamW(g_inst, MAKEINTRESOURCEW(202), g_wnd, SendProc, 0) != 1) { SaveSettings(); return; } SaveSettings(); StartOps(g_send.go, kind); }
 static std::vector<FileOp> PickedDup(int one) { std::vector<FileOp> v; if (!g_r) return v; auto put = [&](int i) { const Item& x = g_r->items[i]; FileOp o; o.from = x.path; o.size = x.size; o.mtime = x.mtime; o.idx = i; v.push_back(o); }; if (one >= 0) put(one); else for (auto& g : g_r->groups) for (int i : g.items) if (g_r->items[i].sel && !g_r->items[i].prot) put(i); return v; }
 static std::vector<FileOp> KeptDup() { std::vector<FileOp> v; std::map<int, char> seen; for (auto& w : g_rows) if (w.t == RT_HEAD && !seen[w.g]) { seen[w.g] = 1; for (int i : g_r->groups[w.g].items) if (!g_r->items[i].sel && DupSelect::In(g_dupDisplay,i)) { const Item& x = g_r->items[i]; FileOp o; o.from = x.path; o.size = x.size; o.mtime = x.mtime; o.idx = i; v.push_back(o); } } return v; }
 static std::vector<FileOp> PickedName(int one = -1) { std::vector<FileOp> v; for (int i = 0; i < (int)g_nf.size(); ++i) { auto& f = g_nf[i]; if (f.isDir || (one >= 0 ? i != one : !f.on)) continue; FileOp o; o.from = f.path(); o.size = f.size; o.mtime = f.mtime; o.idx = i; v.push_back(o); } return v; }
 static bool ToFiles(const std::vector<FileOp>& v) { if (v.empty()) return false; DROPFILES d = {}; d.pFiles = sizeof d; d.fWide = TRUE; std::string b((char*)&d, sizeof d); for (auto& x : v) b.append((const char*)x.from.c_str(), (x.from.size() + 1) * 2); b.append(2, 0); bool ok = ToClip(CF_HDROP, b.data(), b.size()); g_status = ok ? (v.size() == 1 ? L"파일을 복사했습니다. 탐색기에서 붙여넣기(Ctrl+V)하세요: " + FolderName(v[0].from) : L"파일 " + NumText(v.size()) + L"개를 복사했습니다. 탐색기에서 붙여넣기(Ctrl+V)하세요.") : L"복사하지 못했습니다. 잠시 뒤 다시 해 주세요."; return ok; }
 static bool CanNew() { bool p = false, c = false; for (auto& r : g_o.roots) { p |= r.kind == ROOT_PROTECT; c |= r.kind == 0; } return !g_mode && g_cmp.empty() && p && c; }
 static void SendNew() {  // 보호 폴더에 같거나 닮은 것이 없는 파일만 모아 보호 폴더로. 애매한 것은 빼고 개수를 알려 줌
-    if (g_busy || !CanNew()) return; if (!g_r || !g_live || g_r->partial || PastFile(g_resRoots) != PastFile(g_o.roots)) { if (Ask(L"먼저 다시 검사해야 합니다.", L"새 파일을 가려내려면 지금 폴더에 있는 모든 파일을 비교한 결과가 필요합니다. 지난 결과나 멈춘 결과, 검사한 뒤 폴더를 바꾼 결과로는 할 수 없습니다.\n\n지금 검사할까요? 끝나면 이 메뉴를 다시 누르세요.", MB_YESNO | MB_ICONINFORMATION) == IDYES) DoScan(); return; }
+    if (g_busy || !CanNew() || !DupCurrent()) return; if (!g_r || !g_live || g_r->partial || PastFile(g_resRoots) != PastFile(g_o.roots)) { if (Ask(L"먼저 다시 검사해야 합니다.", L"새 파일을 가려내려면 지금 폴더에 있는 모든 파일을 비교한 결과가 필요합니다. 지난 결과나 멈춘 결과, 검사한 뒤 폴더를 바꾼 결과로는 할 수 없습니다.\n\n지금 검사할까요? 끝나면 이 메뉴를 다시 누르세요.", MB_YESNO | MB_ICONINFORMATION) == IDYES) DoScan(); return; }
     HCURSOR oc = SetCursor(LoadCursorW(nullptr, IDC_WAIT)); std::vector<char> hp(g_r->groups.size() + 1, 0); for (auto& x : g_r->items) if (x.prot && x.group >= 0) hp[x.group] = 1; std::vector<FileOp> v; int alike = 0, dup = 0, etc = 0; auto& it = g_r->items;
     for (int i = 0; i < (int)it.size(); ++i) { const Item& x = it[i]; if (x.prot || GetFileAttributesW(LongPath(x.path).c_str()) == INVALID_FILE_ATTRIBUTES) continue; if (x.sel) { ++dup; continue; } if (x.group >= 0 && hp[x.group]) { ++alike; continue; } if (x.cat == C_ETC) { ++etc; continue; } FileOp o; o.from = x.path; o.size = x.size; o.mtime = x.mtime; o.idx = i; v.push_back(o); } SetCursor(oc);
     wstr n; if (dup) n += L"\r\n뺀 것: 체크된 중복 " + NumText(dup) + L"개"; if (alike) n += L"\r\n뺀 것: 보호 폴더의 파일과 닮았거나 겹치는 " + NumText(alike) + L"개 (목록에서 직접 확인)"; if (etc) n += L"\r\n뺀 것: '그 외' 종류 " + NumText(etc) + L"개 (프로그램이 쓰는 파일일 수 있음)"; if (!n.empty()) n.erase(0, 2);
@@ -1329,7 +1337,7 @@ static void NameClick(const Hit& h) {
     case H_NVIEW: { std::vector<std::pair<wstr, int>> m; for (int x = 0; x < 5; ++x) m.push_back({(g_nsort == x ? L"✓ " : L"    ") + wstr(kNSort[x]), x}); m.push_back({L"", 0}); m.push_back({g_nflip ? L"✓ 거꾸로" : L"    거꾸로", 10}); k = DropMenu(m, h.r); if (k < 0) break; if (k < 5) { g_nsort = k; SortNames(); PlanNames(); } if (k == 10) { g_nflip = !g_nflip; SortNames(); PlanNames(); } break; }
     case H_ADV: if (g_adv != (i == 1)) { g_adv = i == 1; g_advTmp = false; g_stOpen = g_st.size() == 1 ? 0 : -1; g_stTop = 0; g_stMore = false; EdRefresh(); SaveSettings(); } break;
     case H_NWHAT: k = DropMenu({{L"파일 이름", 0}, {L"폴더 이름", g_nonly.empty() ? 1 : -1}}, h.r, g_nfold); if (k >= 0 && (k == 1) != g_nfold) { g_nfold = k == 1; g_ntab = 0; LoadNames(); return; } break;
-    case H_NSUB: g_o.sub = !g_o.sub; SaveSettings(); LoadNames(); return; case H_NCLASH: k = DropMenu({{L"(2)를 붙임", 0}, {L"_2를 붙임", 1}, {L"바꾸지 않고 그대로 둠", 2}}, h.r, g_nclash); if (k >= 0) { g_nclash = k; SaveSettings(); PlanNames(); } break; case H_NKEEP: g_nkeep = !g_nkeep; SaveSettings(); break;
+    case H_NSUB: g_o.sub = !g_o.sub; if (g_r) g_scanSettingsPending = true; SaveSettings(); LoadNames(); return; case H_NCLASH: k = DropMenu({{L"(2)를 붙임", 0}, {L"_2를 붙임", 1}, {L"바꾸지 않고 그대로 둠", 2}}, h.r, g_nclash); if (k >= 0) { g_nclash = k; SaveSettings(); PlanNames(); } break; case H_NKEEP: g_nkeep = !g_nkeep; SaveSettings(); break;
     case H_NGO: DoRename(); return; case H_NFILES: { std::vector<wstr> v; PickFile(L"이름을 바꿀 파일 고르기 (여러 개를 함께 고를 수 있습니다)", L"모든 파일 (*.*)\0*.*\0", &v); if (!v.empty()) AddMany(v); return; }
     case H_FC: case H_FK: case H_FX: case H_FB: case H_FMORE: case H_FSCOPE: case H_FCOND: FieldClick(h); return;
     } Redraw();
@@ -1361,7 +1369,7 @@ static void Click(const Hit& h) {
     case H_ADD: { std::vector<wstr> v; PickFolder(L"검사할 폴더 고르기 (여러 개를 함께 고를 수 있습니다)", &v); if (!v.empty()) AddMany(v); return; }
     case H_ROOTDEL: if (h.arg < (int)g_o.roots.size()) g_o.roots.erase(g_o.roots.begin() + h.arg); g_rootSel = -1; g_nroot = -1; if (g_o.roots.empty()) { GoHome(); g_ndirty = true; if (g_mode) LoadNames(); return; } dirty = true; break;
     case H_ROOTKIND: k = DropMenu(opts({L"검사 - 비교하고 정리", L"보호 - 비교만 하고 절대 옮기지 않음", L"제외 - 건너뜀", L"목록에서 빼기"}), h.r, g_o.roots[h.arg].kind); if (k == 3) { g_o.roots.erase(g_o.roots.begin() + h.arg); g_rootSel = -1; dirty = true; } else if (k >= 0 && k != g_o.roots[h.arg].kind) {
-            g_o.roots[h.arg].kind = k; dirty = true; if (k == ROOT_PROTECT && g_r && !g_mode) {  // 검사한 뒤에 보호로 바꿔도 그 자리에서 바로 지킴
+            g_o.roots[h.arg].kind = k; dirty = true; if (g_r) g_scanSettingsPending = true; if (k == ROOT_PROTECT && g_r && !g_mode) {  // 검사한 뒤에 보호로 바꿔도 그 자리에서 바로 지킴
                 wstr q = LowerW(g_o.roots[h.arg].path); while (!q.empty() && q.back() == L'\\') q.pop_back(); q += L'\\'; int off = 0; for (auto& x : g_r->items) if (LowerW(x.path).compare(0, q.size(), q) == 0) { off += x.sel; x.prot = true; x.sel = x.can = false; } DropStop(); SaveSettings(); g_ndirty = true; BuildRows(); Recount(); Redraw(); UpdateWindow(g_wnd);
                 if (Ask(L"'" + FolderName(g_o.roots[h.arg].path) + L"' 폴더를 보호했습니다.", L"이 폴더의 파일은 옮기지 않습니다." + (off ? L" 체크되어 있던 " + NumText(off) + L"개를 풀었습니다." : wstr()) + L"\n\n이 폴더를 기준으로 다른 폴더의 중복을 고르려면 다시 검사해야 합니다. 읽은 것은 기억하므로 처음보다 빠릅니다.\n\n지금 다시 검사할까요?", MB_YESNO | MB_ICONINFORMATION) == IDYES) { DoScan(); return; } g_status = L"보호한 폴더의 파일은 옮기지 않습니다. 다시 검사하면 이 폴더를 기준으로 고릅니다."; Redraw(); return;
             }
@@ -1381,9 +1389,9 @@ static void Click(const Hit& h) {
     case H_QOPEN: { auto v = RecoverDirs(); if (v.empty()) { g_status = L"아직 옮긴 파일이 없습니다."; break; } k = 0; if (v.size() > 1) { std::vector<std::pair<wstr, int>> m; for (size_t i = 0; i < v.size(); ++i) m.push_back({v[i], (int)i}); k = DropMenu(m, h.r); } if (k >= 0) ShellExecuteW(g_wnd, L"open", v[k].c_str(), nullptr, nullptr, SW_SHOWNORMAL); break; }
     case H_THEME: k = DropMenu({{L"청회색 (기본)", 1}, {L"미색", 3}, {L"어두운 색", 2}, {L"", 0}, {L"Windows 설정 따르기", 0}}, h.r, g_theme); if (k >= 0) { g_theme = k; ApplyTheme(); SaveSettings(); } break;
     case H_CAT: g_o.cats[h.arg] = !g_o.cats[h.arg]; dirty = true; break; case H_SUB: g_o.sub = !g_o.sub; dirty = true; break; case H_NAME: g_o.byName = !g_o.byName; dirty = true; break; case H_PROG: g_o.skipProgram = !g_o.skipProgram; dirty = true; break;
-    case H_NEAR: k = DropMenu(opts({kNear[0], kNear[1], kNear[2], kNear[3]}), h.r, g_o.nearLevel); if (k >= 0) { g_o.nearLevel = k; dirty = true; } break;
-    case H_KEEP: k = DropMenu(opts({kKeep[0], kKeep[1], kKeep[2], kKeep[3], kKeep[4]}), h.r, g_o.keepRule); if (k >= 0) { g_o.keepRule = k; dirty = true; } break;
-    case H_MIN: { std::vector<std::pair<wstr, int>> m; int c = 0; for (int i = 0; i < 6; ++i) { m.push_back({kMin[i].s, i}); if (kMin[i].v == g_o.minSize) c = i; } k = DropMenu(m, h.r, c); if (k >= 0) { g_o.minSize = kMin[k].v; dirty = true; } break; }
+    case H_NEAR: k = DropMenu(opts({kNear[0], kNear[1], kNear[2], kNear[3]}), h.r, g_o.nearLevel); if (k >= 0 && k != g_o.nearLevel) { g_o.nearLevel = k; dirty = true; } break;
+    case H_KEEP: k = DropMenu({{kKeep[0],0},{kKeep[5],5},{kKeep[1],1},{kKeep[2],2},{kKeep[3],3},{kKeep[4],4}}, h.r, g_o.keepRule); if (k >= 0 && k != g_o.keepRule) { g_o.keepRule = k; dirty = true; } break;
+    case H_MIN: { std::vector<std::pair<wstr, int>> m; int c = 0; for (int i = 0; i < 6; ++i) { m.push_back({kMin[i].s, i}); if (kMin[i].v == g_o.minSize) c = i; } k = DropMenu(m, h.r, c); if (k >= 0 && g_o.minSize != kMin[k].v) { g_o.minSize = kMin[k].v; dirty = true; } break; }
     case H_QUAR: {
         k = DropMenu({{L"자동 - 내장 드라이브는 그 안에, USB·외장하드는 앱 폴더로", 0}, {L"앱 폴더 - 모두 " + AppRecover(), 1}, {L"같은 드라이브 - 바로 끝나지만 공간은 비운 뒤에 생김", 3}, {L"", 0}, {L"폴더 직접 고르기…", 9}, {g_o.quarantine.empty() ? L"직접 고른 폴더 없음" : g_o.quarantine, g_o.quarantine.empty() ? -1 : 2}}, h.r, g_recMode); if (k < 0) break;
         if (k == 9) { wstr p = PickFolder(L"옮긴 파일을 모아 둘 보관 폴더"); if (p.empty()) break; while (p.size() > 3 && p.back() == L'\\') p.pop_back(); auto bad = SafeFolderProblem(p); if (!bad.empty() || !CanWrite(p)) { Ask(L"이 폴더는 쓸 수 없습니다.", p + L"\n\n파일을 만들 수 있는 다른 폴더를 골라 주세요.", MB_ICONWARNING); break; } wstr nm = p.substr(p.find_last_of(L'\\') + 1); if (!IsRecoverName(nm)) p += (p.back() == L'\\' ? L"" : L"\\") + wstr(kRecoverName); g_o.quarantine = p; k = 2; }
@@ -1396,7 +1404,7 @@ static void Click(const Hit& h) {
     case H_DUP_TRASH: { k = DropMenu({{L"보관 폴더 열기", 1}, {L"보관 파일 휴지통으로 보내기…", 2}}, h.r); if (k == 1) { Hit q = h; q.id = H_QOPEN; Click(q); } else if (k == 2) EmptyPast(h.r); return; }
     case H_PICK: k = DropMenu({{L">전체 검사 결과", 0}, {L"파일 완전 동일만 선택 (다른 선택 해제)", 7}, {L"본문 글자 일치·형식 차이 추천 문서만 선택 (다른 선택 해제)", 8}, {L"내용이 완전히 포함된 파일만 선택 (다른 선택 해제)", 9}, {L"자동 추천으로 다시 선택", 0}, {L"전체 선택 모두 해제", 1}, {L"<", 0}, {L">현재 필터 결과", 0}, {L"안전한 중복 모두 추가 선택", 2}, {L"파일 완전 동일만 추가 선택", 10}, {L"본문 글자 일치·형식 차이 추천 문서만 추가 선택", 11}, {L"내용이 완전히 포함된 파일만 추가 선택", 12}, {L"현재 필터 선택 모두 해제", 3}, {L"<", 0}, {L">고급 선택 (직접 확인 필요)", 0}, {L"풀어 둔 폴더가 있는 압축", 4}, {L"99% 이상 같은 문서(txt)", 5}, {L"파일명 회차 포함 (본문은 다를 수 있음)", 6}, {L"<", 0}, {L"전체 선택 파일 보기", 13}, {L"보관 파일 관리…", 14}}, h.r); if (k == 13 || k == 14) { Hit q = h; q.id = k == 13 ? H_DUP_SHOW : H_DUP_TRASH; q.arg = k == 13 ? 1 : 0; Click(q); return; } if (k >= 0) PickAll(k); break; case H_OPENDIR: g_open[h.arg] = !g_open[h.arg]; BuildRows(); break; case H_CHECK: g_cur = h.arg; g_pvTop = 0; Toggle(h.arg); return;
     }
-    if (dirty) { DropStop(); SaveSettings(); g_ndirty = true; if (g_mode) { LoadNames(); return; } if (g_r) g_status = L"바뀐 설정은 다시 검사하면 반영됩니다."; } Redraw();
+    if (dirty) { if (g_r) g_scanSettingsPending = true; DropStop(); SaveSettings(); g_ndirty = true; if (g_mode) { LoadNames(); return; } if (g_r) g_status = L"검사 기준이 변경되었습니다. 다시 검사한 뒤 정리하세요."; } Redraw();
 }
 static const Hit* At(int x, int y) { if (GetUpdateRect(g_wnd, nullptr, FALSE)) UpdateWindow(g_wnd); POINT p = {x, y};  /* 목록이 바뀐 뒤 아직 그리지 않았으면 먼저 그려, 없어진 줄을 가리키지 않게 함 */ for (size_t i = g_hits.size(); i-- > 0;) if (PtInRect(&g_hits[i].r, p)) return &g_hits[i]; return nullptr; }
 static void Cur(int n, int dir) { if (g_rows.empty()) return; n = std::max(0, std::min(n, (int)g_rows.size() - 1)); while (n >= 0 && n < (int)g_rows.size() && g_rows[n].t == RT_HEAD) n += dir; if (n < 0) { g_top = 0; Redraw(); return; } if (n >= (int)g_rows.size()) return; g_cur = n; g_pvTop = 0; if (n < g_top) g_top = n > 0 && g_rows[n - 1].t == RT_HEAD ? n - 1 : n; if (n >= g_top + g_page) g_top = n - g_page + 1; Redraw(); }
@@ -1436,7 +1444,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (k == 1 || k == 4) {
             if (k == 1 && g_p.cancel && w != 2 && (!g_new || g_new->partial)) { g_stop.on = true; g_stop.stage = g_p.stage; g_stop.done = g_p.done; g_stop.total = g_p.total; g_stop.part.reset(g_new); g_new = nullptr; g_status = L"검사를 멈췄습니다. 이어서 할 수 있습니다."; Redraw(); return 0; }
             if (k == 4 && g_p.cancel) { delete g_new; g_new = nullptr; g_status = L"지난 결과 열기를 멈췄습니다."; Redraw(); return 0; }
-            g_r.reset(g_new); g_new = nullptr; if (!g_r) { g_status = w == 2 ? L"메모리가 부족해 멈췄습니다. 폴더를 나누어 검사해 주세요." : k == 4 ? L"지난 결과를 열 수 없습니다. 다시 검사해 주세요." : L"검사를 멈췄습니다."; if (k == 4) DropPast(wstr(g_pastNow)); Redraw(); return 0; } g_scanned = true; g_live = k == 1; g_top = 0; BuildRows(false); Recount();
+            g_r.reset(g_new); g_new = nullptr; if (!g_r) { g_status = w == 2 ? L"메모리가 부족해 멈췄습니다. 폴더를 나누어 검사해 주세요." : k == 4 ? L"지난 결과를 열 수 없습니다. 다시 검사해 주세요." : L"검사를 멈췄습니다."; if (k == 4) DropPast(wstr(g_pastNow)); Redraw(); return 0; } g_scanned = true; g_live = k == 1; if (k == 4 && g_o.keepRule == 5) g_scanSettingsPending = true; g_top = 0; BuildRows(false); Recount();
             int look = 0; for (auto& g : g_r->groups) { bool can = false; for (int i : g.items) can |= g_r->items[i].can; look += !can; }
             g_status = (g_selCount ? L"바로 정리할 파일 " + NumText(g_selCount) + L"개를 골라 두었습니다" : wstr(L"자동으로 고른 파일은 없습니다")) + (look ? L" · 직접 볼 묶음 " + NumText(look) + L"개" : L"") + L" · 파일 " + NumText(g_r->files) + L"개 검사, " + std::to_wstring((GetTickCount() - g_t0 + 500) / 1000) + L"초"; if (k == 4) g_status = L"지난 결과입니다 (" + TimeText(g_r->when) + L"). 새 파일까지 보려면 [다시 검사]를 누르세요."; else if (!g_cmp.empty()) { if (g_cmp.size() == 2) g_status = L"고른 두 파일을 비교했습니다."; else g_status = L"고른 파일 " + NumText(g_cmp.size()) + L"개 안에서만 찾았습니다" + (g_selCount ? L" · 바로 정리할 파일 " + NumText(g_selCount) + L"개를 골라 두었습니다" : wstr(L"")); } if (k == 1) KeepLast(); if (k == 1 && g_r->thumbDirs) g_status += L" · 썸네일 폴더 " + NumText(g_r->thumbDirs) + L"개 건너뜀"; if (k == 1 && g_r->groups.empty() && g_r->files == 0) Ask(L"검사할 파일이 없습니다.", L"고른 폴더가 비어 있거나, 옵션에서 건너뛰기로 한 폴더뿐입니다.", MB_ICONINFORMATION); if (!g_r->errors.empty()) g_status += L" · 읽지 못한 것 " + NumText(g_r->errors.size()) + L"개"; if (g_r->badImages) g_status += L" · 이 PC에서 열 수 없는 사진 " + NumText(g_r->badImages) + L"개는 똑같은 파일만 비교"; if (g_r->cloud) g_status += L" · 내려받지 않은 클라우드 파일 " + NumText(g_r->cloud) + L"개는 건너뜀";
             if (k == 4 && !g_cmp.empty() && (g_r->fresh || g_r->lost)) { DoScan(); return 0; }  // 비교한 파일을 고쳤으면 바로 다시 비교

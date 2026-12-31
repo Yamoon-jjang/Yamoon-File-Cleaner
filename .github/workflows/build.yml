@@ -3,7 +3,7 @@ name: Build Yamoon File Cleaner (Windows)
 on:
   workflow_dispatch:
   push:
-    branches: [main, v2.3-verify, v2.4-verify]
+    branches: [main, v2.3-verify, v2.4-verify, v2.4-size-verify]
     paths-ignore:
       - 'README.md'
       - 'docs/screenshots/**'

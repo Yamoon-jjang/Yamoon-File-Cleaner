@@ -25,7 +25,7 @@ struct Options {
     bool sub = true, cats[C_N] = {true, true, true, true, true};
     int nearLevel = 2;      // 0 찾지 않음, 1 거의 같은 것만, 2 비슷한 것까지, 3 넓게
     bool byName = true;     // 본문은 다르지만 이름·회차가 겹치는 것도 보여 줌
-    int keepRule = 0;       // 0 자동 추천, 1 최근 파일, 2 오래된 파일, 3 폴더 목록 위쪽, 4 경로가 짧은 파일
+    int keepRule = 0;       // 0 자동 추천, 1 최근 파일, 2 오래된 파일, 3 폴더 목록 위쪽, 4 경로가 짧은 파일, 5 큰 파일 우선
     u64 minSize = 1024;
     bool skipProgram = true;
     wstr skipName, dropName;  // 정규식: 건너뛸 파일·폴더 이름 / 이름을 견줄 때 지울 부분

@@ -743,6 +743,8 @@ struct Finder {
         if (o.keepRule == 2 && x.mtime != y.mtime) return x.mtime < y.mtime;
         if (o.keepRule == 3 && x.root != y.root) return x.root < y.root;
         if (o.keepRule == 4 && x.path.size() != y.path.size()) return x.path.size() < y.path.size();
+        // 동일한 내용의 후보끼리만 용량을 비교한다. 보호/정상 형식 우선 및 본문·해상도·속 파일 비교는 유지.
+        if (o.keepRule == 5 && x.size != y.size) return x.size > y.size;
         wstr s = StemOf(x.name()), t = StemOf(y.name()); bool cx = StripCopy(s), cy = StripCopy(t);
         if (cx != cy) return !cx;
         bool lx = Landing(x.path), ly = Landing(y.path); if (lx != ly) return !lx;   // 내려받기 폴더보다 정리해 둔 폴더의 파일
