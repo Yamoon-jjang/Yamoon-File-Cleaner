@@ -1,5 +1,5 @@
 // 이름 변경 엔진 시험: name_test <빈 폴더>  → 이름 계산, 실제 변경·이동·복사, 되돌리기
-#include "../src/rename.h"
+#include "../src/name_ui.h"
 #include <algorithm>
 #include <cstdio>
 #include <map>
@@ -126,5 +126,24 @@ int wmain(int c, wchar_t** a) {
         for (size_t i = 0; i < f.size(); ++i) if (f[i].st != NS_BAD && Get(f[i].dir + L"\\" + (f[i].st == NS_CHANGE || f[i].st == NS_NUMBER ? f[i].out : f[i].name)) == "<없음>") good = false; for (auto& l : ListOps(FG)) { MoveReport u; UndoOps(l.dir, u, p); } bool back = Snap(F) == a; if (!good || !back) { if (badrun++ < 3) { P(L"무작위 " + std::to_wstring(it) + (good ? L"" : L" 변경 이상") + (back ? L"" : L" 되돌리기 이상")); for (auto& s0 : st) P(L"    " + wstr(kOpName[s0.op]) + L": " + StepText(s0)); for (auto& x : f) P(L"    " + x.name + L" → " + x.out + L" (" + std::to_wstring(x.st) + L")"); for (auto& e : r.errors) P(L"    ! " + e); } }
       } P(L"무작위 " + std::to_wstring(runs) + L"번, 이름 " + std::to_wstring(chg) + L"개 변경"); T(L"무작위 변경과 되돌리기", badrun == 0, std::to_wstring(badrun)); }
     { wstr Q = R + L"\\품음"; Put(Q + L"\\바깥\\지킴\\a.txt", "a"); Put(Q + L"\\딴곳\\b.txt", "b"); Options o; o.roots = {{Q, 0}, {Q + L"\\바깥\\지킴", 1}}; std::vector<NameFile> f; DirNames all; ListReport lr; Progress p; ListNames(o, true, f, all, lr, p); T(L"보호 폴더를 품은 폴더는 이름을 바꾸지 않음", f.size() == 1 && f[0].name == L"딴곳", std::to_wstring(f.size())); f.clear(); ListNames(o, false, f, all, lr, p); T(L"보호 폴더 파일은 목록에 없음", f.size() == 1 && f[0].name == L"b.txt"); }
+    // Preview safety: selection changes can change numbering and collision decisions.
+    { auto f = Mk({L"a.txt",L"b.txt",L"c.txt"}); DirNames d; for (auto& x : f) d[LowerText(x.dir)].insert(LowerText(x.name));
+      Step z=NewStep(OP_NUMBER); z.n[0]=1; z.n[1]=1; z.n[2]=3; z.n[3]=0;
+      MakeNames(f,{z},d); auto scoped=f; scoped[0].on=false; MakeNames(scoped,{z},d);
+      std::vector<char> scope={0,1,1};
+      T(L"번호 변경 시 기존 미리보기와 다름", !NameUi::SamePreview(f,scoped,&scope));
+      T(L"같은 미리보기",NameUi::SamePreview(f,f));
+      auto changed=f; changed[1].out+=L"x"; T(L"대상 이름 변경 감지",!NameUi::SamePreview(f,changed));
+      Step x=NewStep(OP_REPLACE); wstr why; x.t[0].clear(); T(L"미완료 단계 차단",NameUi::Incomplete(x,why));
+      x.on=false; why.clear(); T(L"사용하지 않는 단계는 허용",!NameUi::Incomplete(x,why));
+      x.on=true; x.t[0]=L" "; why.clear(); T(L"공백 찾아 바꾸기 허용",!NameUi::Incomplete(x,why));
+    }
+    { wstr Q=R+L"\\direct-protection"; Put(Q+L"\\protected\\p.txt","protected"); Put(Q+L"\\skip\\s.txt","skip"); Put(Q+L"\\normal\\n.txt","normal");
+      Options o; o.roots={{Q,ROOT_SCAN},{Q+L"\\protected",ROOT_PROTECT},{Q+L"\\skip",ROOT_SKIP}};
+      o.files={Q+L"\\protected\\p.txt", Q+L"\\skip\\s.txt",Q+L"\\normal\\n.txt"};
+      std::vector<NameFile> f; DirNames all; ListReport lr; Progress p; ListNames(o,false,f,all,lr,p);
+      T(L"직접 선택에도 보호 및 제외 폴더 적용", f.size()==1 && f[0].name==L"n.txt" && lr.prot==1);
+      T(L"보호 파일 원본 유지",Get(o.files[0])=="protected" && Get(o.files[1])=="skip");
+    }
     P(L"통과 " + std::to_wstring(ok) + L" 실패 " + std::to_wstring(bad)); return bad != 0;
 }

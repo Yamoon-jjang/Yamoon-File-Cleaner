@@ -41,6 +41,16 @@ int main() {
     assert(Matches(r.items[1],Exact) && !Matches(r.items[2],Exact));
     assert(Matches(r.items[4],TextSame) && !Eligible(r.items[4],TextOnly));
     assert(Matches(r.items[1],Selected) && !Matches(r.items[3],Selected));
+    // Mixed group: the exact/body filter shows only matching rows and their direct reference.
+    std::vector<char> justExact(r.items.size(),0); justExact[1]=1;
+    assert((DisplayItems(r,r.groups[0],justExact,Exact)==std::vector<int>{0,1}));
+    assert(DisplayItems(r,r.groups[0],justExact,All)==r.groups[0].items);
+    std::vector<char> justBody(r.items.size(),0); justBody[2]=1;
+    assert((DisplayItems(r,r.groups[0],justBody,TextSame)==std::vector<int>{0,2}));
+    assert(AfterSelectionView(r,Selected)==Selected);
+    Apply(r,all,SafeAll,false);
+    assert(AfterSelectionView(r,Selected)==All && AfterSelectionView(r,Exact)==Exact);
+
     // Mixed chain: do not select a byte-identical child if its only exact witness was selected
     // and the next link is only similar. Keep manual selection unchanged.
     Result m; Group mg; add(m,mg,R_KEEP,-1); add(m,mg,R_NEAR,0,false);

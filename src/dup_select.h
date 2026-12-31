@@ -2,6 +2,7 @@
 #pragma once
 #include "scan.h"
 #include <algorithm>
+#include <unordered_set>
 namespace DupSelect {
 enum View { All, Auto, Review, NoOtherShot, Exact, TextSame, Inside, Selected, ViewCount };
 enum Pick { SafeAll, ExactOnly, TextOnly, InsideOnly };
@@ -16,6 +17,24 @@ inline bool Matches(const Item& x, int view) {
     case Selected: return x.sel && !x.prot;
     default: return true;
     }
+}
+// 선택 보기에서 마지막 체크를 해제해도 검사 결과가 사라지지 않는다.
+inline int AfterSelectionView(const Result& r, int view) {
+    if (view != Selected) return view;
+    for (const auto& g : r.groups) for (int i : g.items)
+        if (r.items[i].sel && !r.items[i].prot) return Selected;
+    return All;
+}
+// 판정 필터: 해당 항목과 직접 비교 짝만 표시. 폴더 묶음은 기존 전체 표시를 유지.
+inline std::vector<int> DisplayItems(const Result& r, const Group& g, const std::vector<char>& scope, int view) {
+    if (view == All || !g.dirs.empty()) return g.items;
+    std::unordered_set<int> wanted;
+    for (int i : g.items) if (i >= 0 && (size_t)i < scope.size() && scope[i]) {
+        wanted.insert(i); int base = r.items[i].base;
+        if (base >= 0 && (size_t)base < r.items.size()) wanted.insert(base);
+    }
+    std::vector<int> shown; for (int i : g.items) if (wanted.count(i)) shown.push_back(i);
+    return shown;
 }
 inline bool Eligible(const Item& x, Pick p) {
     if (x.prot || !x.can || x.base < 0) return false;

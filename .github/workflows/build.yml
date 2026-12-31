@@ -3,7 +3,7 @@ name: Build Yamoon File Cleaner (Windows)
 on:
   workflow_dispatch:
   push:
-    branches: [main, v2.3-verify]
+    branches: [main, v2.3-verify, v2.4-verify]
     paths-ignore:
       - 'README.md'
       - 'docs/screenshots/**'
@@ -117,5 +117,3 @@ jobs:
           else
             gh release create "$TAG" "$ZIP" --target "$GITHUB_SHA" --title "야문 파일 정리기 ${TAG}" --notes-file "$NOTES"
           fi
-
-# Retry v2.3 verification after runner queue delay; application source unchanged.

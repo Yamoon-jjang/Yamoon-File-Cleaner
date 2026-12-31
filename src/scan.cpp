@@ -972,7 +972,7 @@ struct Finder {
                 const TextInfo& tb = *it[w[j]].text; size_t k = i; auto strict = [&](size_t z) { const TextInfo& q = *it[w[z]].text; return !q.broken && !tb.broken && q.s1 == tb.s1 && q.s2 == tb.s2 && !ignored(w[z], w[j]); };
                 while (k < j && !(strict(k) && ExtOf(it[w[k]].path) == ExtOf(it[w[j]].path))) ++k; if (k == j) { k = i; while (k < j && !(strict(k) && it[w[k]].text->plain == tb.plain)) ++k; } if (k == j) { k = i; while (k < j && !strict(k)) ++k; } bool st = k < j; if (!st) k = i; else if (k != i && it[w[k]].base < 0) { k = i; st = strict(i); }
                 const TextInfo& ta = *it[w[k]].text; bool plain = ta.plain && tb.plain, fmt = !plain && ExtOf(it[w[k]].path) != ExtOf(it[w[j]].path);
-                link(w[j], w[k], R_SAME, 100, plain ? st ? L"줄바꿈·저장 방식만 다름" : ta.broken || tb.broken ? L"글은 같지만 깨진 글자가 있음" : L"글은 같지만 문장부호·기호나 쪽 번호가 다름" : fmt ? L"본문 같음 · 파일 형식이 다름" : L"본문 같음 · 그림·서식은 다를 수 있음", plain && st);
+                link(w[j], w[k], R_SAME, 100, plain ? st ? L"공백·줄바꿈·저장 방식 차이" : ta.broken || tb.broken ? L"글은 같지만 깨진 글자가 있음" : L"글은 같지만 문장부호·기호나 쪽 번호가 다름" : fmt ? L"본문 같음 · 파일 형식이 다름" : L"본문 같음 · 그림·서식은 다를 수 있음", plain && st);
             }
             i = j;
         }
@@ -1548,7 +1548,13 @@ static bool FolderIs(const wstr& d, const wchar_t* n) { size_t s = d.find_last_o
 bool ListNames(const Options& o, bool dirs, std::vector<NameFile>& out, DirNames& all, ListReport& rep, Progress& p) {
     p.stage = 1; p.done = 0; p.total = 0; std::unordered_map<wstr, int> rootAt; std::unordered_set<wstr> read;
     if (!o.files.empty()) {  // 고른 파일만. 이름이 겹치는지 보려고 그 폴더의 이름은 모두 읽음
-        for (auto& f : o.files) { if (p.cancel) return false; size_t s = f.find_last_of(L'\\'); if (s == wstr::npos) continue; NameFile x; x.dir = f.substr(0, s); if (x.dir.size() == 2) x.dir += L'\\'; x.name = f.substr(s + 1); WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(LongPath(f).c_str(), &fd); if (h == INVALID_HANDLE_VALUE || OddPart(x.name)) { WIN32_FILE_ATTRIBUTE_DATA a; if (h != INVALID_HANDLE_VALUE) FindClose(h); if (!GetFileAttributesExW(LongPath(f).c_str(), GetFileExInfoStandard, &a)) { rep.errors.push_back(f); continue; } fd.dwFileAttributes = a.dwFileAttributes; fd.nFileSizeHigh = a.nFileSizeHigh; fd.nFileSizeLow = a.nFileSizeLow; fd.ftLastWriteTime = a.ftLastWriteTime; fd.ftCreationTime = a.ftCreationTime; } else { FindClose(h); x.name = fd.cFileName; }
+        for (auto& f : o.files) { if (p.cancel) return false;
+            // 직접 고른 파일도 폴더 보호 정책을 우회하지 않음.
+            int kind = ROOT_SCAN; size_t depth = 0; wstr low = Lower(f);
+            for (const auto& r : o.roots) { wstr root = Lower(r.path); while (root.size() > 3 && root.back() == L'\\') root.pop_back();
+                if (!root.empty() && root.size() > depth && Under(low, root)) { depth = root.size(); kind = r.kind; } }
+            if (kind == ROOT_PROTECT) { ++rep.prot; continue; } if (kind == ROOT_SKIP) continue;
+            size_t s = f.find_last_of(L'\\'); if (s == wstr::npos) continue; NameFile x; x.dir = f.substr(0, s); if (x.dir.size() == 2) x.dir += L'\\'; x.name = f.substr(s + 1); WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(LongPath(f).c_str(), &fd); if (h == INVALID_HANDLE_VALUE || OddPart(x.name)) { WIN32_FILE_ATTRIBUTE_DATA a; if (h != INVALID_HANDLE_VALUE) FindClose(h); if (!GetFileAttributesExW(LongPath(f).c_str(), GetFileExInfoStandard, &a)) { rep.errors.push_back(f); continue; } fd.dwFileAttributes = a.dwFileAttributes; fd.nFileSizeHigh = a.nFileSizeHigh; fd.nFileSizeLow = a.nFileSizeLow; fd.ftLastWriteTime = a.ftLastWriteTime; fd.ftCreationTime = a.ftCreationTime; } else { FindClose(h); x.name = fd.cFileName; }
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue; x.size = ((u64)fd.nFileSizeHigh << 32) | fd.nFileSizeLow; x.mtime = Ft(fd.ftLastWriteTime); x.ctime = Ft(fd.ftCreationTime); x.cat = CatOf(ExtOf(x.name)); out.push_back(x); ++p.done;
             if (read.insert(Lower(x.dir)).second) { auto& q = all[Lower(x.dir)]; h = FindFirstFileExW((LongPath(x.dir + (x.dir.back() == L'\\' ? L"" : L"\\")) + L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH); if (h != INVALID_HANDLE_VALUE) { do q.insert(Lower(fd.cFileName)); while (FindNextFileW(h, &fd)); FindClose(h); } } }
         return !p.cancel;
